@@ -111,16 +111,18 @@ def _option(option, data, clock, now, scope):
     tier = 0 if [hotel, category] == preferred else 1 if hotel == preferred[0] else 2
     if tier == 2 and hotel not in data['approved_properties']:
         gaps.append('property_requires_approval')
-    if option['night'] != data['arrival']['at'][:10]:
+    night = dt.date.fromisoformat(transfers._date(option['night']))
+    morning = night + dt.timedelta(days=1)
+    arrival_day = dt.date.fromisoformat(data['arrival']['at'][:10])
+    if arrival_day not in (night, morning):
         failures.append('wrong_hotel_night')
-    transfers._date(option['night'])
     _condition(data['entry_allowed'], 'entry_denied', failures, gaps)
     _condition(data['overnight_essentials'], 'no_overnight_access', failures, gaps)
     if data['baggage'] == 'unknown':
         gaps.append('bag_disposition_unknown')
     if data['arrival']['airport'] != data['departure']['airport']:
         failures.append('airport_change')
-    if data['departure']['at'][:10] != (dt.date.fromisoformat(data['arrival']['at'][:10]) + dt.timedelta(days=1)).isoformat():
+    if data['departure']['at'][:10] != morning.isoformat():
         failures.append('not_next_day')
     if quotes._count(option['room_count']) != 1:
         failures.append('not_one_room')
@@ -129,11 +131,13 @@ def _option(option, data, clock, now, scope):
     if (data['suite_required'] or data['child_ages']) and not option['suite']:
         failures.append('suite_required')
     _condition(option['beds_ok'], 'bed_provision', failures, gaps)
-    if option['guests'] is None or option['child_ages'] is None:
-        gaps.append('occupancy_unknown')
-    elif (quotes._count(option['guests']) < len(scope.party)
-          or sorted(map(quotes._count, quotes._list(option['child_ages']))) != sorted(data['child_ages'])):
+    capacity, ages = option['guests'], option['child_ages']
+    too_small = capacity is not None and quotes._count(capacity) < len(scope.party)
+    different_ages = ages is not None and sorted(map(quotes._count, quotes._list(ages))) != sorted(data['child_ages'])
+    if too_small or different_ages:
         failures.append('occupancy')
+    elif capacity is None or ages is None:
+        gaps.append('occupancy_unknown')
     if quotes._token(option['cancellation']) == 'unknown':
         gaps.append('cancellation_unknown')
     durations = {key: _window(value) for key, value in data['minutes'].items()}
@@ -146,13 +150,13 @@ def _option(option, data, clock, now, scope):
         if mode not in data['allowed_modes']:
             failures.append(name + '_mode')
         _condition(ride['operating'], name + '_not_operating', failures, gaps)
-        if mode != 'walk':
-            for key, need in [('capacity', len(scope.party)), ('bags', data['bags']),
-                              ('restraints', data['restraints'])]:
-                if ride[key] is None and need:
+        for key, need in [('capacity', len(scope.party)), ('bags', data['bags']),
+                          ('restraints', data['restraints'])]:
+            if ride[key] is None:
+                if mode != 'walk' and need:
                     gaps.append(name + '_' + key + '_unknown')
-                elif ride[key] is not None and quotes._count(ride[key]) < need:
-                    failures.append(name + '_' + key)
+            elif quotes._count(ride[key]) < need and mode != 'walk':
+                failures.append(name + '_' + key)
         durations[name] = _window(ride['minutes'])
         costs[name] = _price(ride['quote'], name, data['currency'], scope, now, gaps)
     timeline = _timeline(arrival, departure, zone, option, durations, data['minimum_minutes'], failures, gaps)
@@ -196,8 +200,11 @@ def evaluate(data, *, now=None):
         scope = quotes.Scope('overnight', legs, party, quotes._token(data['market']), 'supplied', data['arrival']['at'][:10])
         rows = [_option(option, data, (arrival, departure, zone), now, scope) for option in data['options']]
         rows.sort(key=lambda row: (('verified','conditional','rejected').index(row['state']), row['tier']))
-        selected = 0 if rows[0]['state'] == 'verified' else None
-        return dict(options=rows, selected=selected, basis='supplied-only', party=party,
+        pending_preference = rows[0]['state'] == 'verified' and rows[0]['tier'] == 2 and any(
+            row['tier'] < 2 and row['state'] == 'conditional' for row in rows)
+        selected = 0 if rows[0]['state'] == 'verified' and not pending_preference else None
+        return dict(options=rows, selected=selected, pending_preference=pending_preference,
+                    basis='supplied-only', party=party,
                     arrival=data['arrival'], departure=data['departure'], baggage=data['baggage'],
                     minimum_minutes=data['minimum_minutes'], air_included=False)
     except (quotes.QuoteError, transfers.TransferError, OverflowError) as exc:

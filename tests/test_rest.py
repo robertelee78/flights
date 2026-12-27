@@ -105,6 +105,29 @@ class Rest(unittest.TestCase):
         with self.assertRaises(RestError):
             self.one()
 
+    def test_after_midnight_needs_the_actual_night_and_confirmed_late_access(self):
+        self.data['arrival'].update(at='2028-02-11T00:15+00:00', travel_date='2028-02-10')
+        self.data['minimum_minutes'] = 180
+        self.assertIn('late_for_checkin', self.one()['reasons'])
+        self.room['last_checkin'] = '2028-02-11T03:00+00:00'
+        self.assertEqual(self.one()['state'], 'verified')
+        self.room['night'] = '2028-02-11'
+        self.assertEqual(self.one()['state'], 'rejected')
+
+    def test_unknown_preference_and_ignored_fields_cannot_be_promoted_or_echoed(self):
+        self.room['child_ages'] = None
+        result = evaluate(self.data, now=self.now)
+        self.assertTrue(result['pending_preference'])
+        self.assertIsNone(result['selected'])
+        self.room['guests'] = 'not-a-count'
+        with self.assertRaises(RestError):
+            self.one()
+        self.room['guests'] = 4
+        self.data['allowed_modes'].append('walk')
+        self.room['to_hotel'].update(mode='walk', restraints={'invalid': True})
+        with self.assertRaises(RestError):
+            self.one()
+
     def test_daylight_saving_uses_real_elapsed_time(self):
         self.data['arrival'].update(at='2028-03-25T17:00+00:00', travel_date='2028-03-25')
         self.data['departure'].update(at='2028-03-26T10:00+01:00', travel_date='2028-03-26')
