@@ -50,7 +50,11 @@ def _scope(selection):
     fields = ('itinerary', 'revision', 'seller', 'party', 'total', 'missing')
     if not isinstance(selection, dict) or set(selection) != set(fields):
         raise ConsentError('Select a current itinerary before continuing')
-    return tuple(_display(selection[k]) for k in fields)
+    values = tuple(_display(selection[k]) for k in fields)
+    for value in values:
+        if value != ' '.join(value.split()):
+            raise ConsentError('Ambiguous whitespace in selection')
+    return values
 
 
 class PrivateSurface:
@@ -100,7 +104,7 @@ class PrivateSurface:
         if scope[:2] != (itinerary, revision):
             raise ConsentError('The selection changed. Select again.')
         route, version, seller, party, total, missing = scope
-        detail = (f'Itinerary: {route} · {version}\nAirline: {seller}\nParty: {party}\n'
+        detail = (f'Itinerary: {route}\nRevision: {version}\nAirline: {seller}\nParty: {party}\n'
                   f'Total: {total}\nStill unpriced: {missing}\n\nOnly you can make a purchase.')
         if dialog(titles[action], detail) is None:
             return None

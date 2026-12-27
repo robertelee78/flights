@@ -46,6 +46,13 @@ class PrivateTests(unittest.TestCase):
             self.time += 300
             with self.assertRaises(ConsentError): self.surface.consume(token,'abandoned')
 
+    def test_seller_cannot_inject_more_total_rows(self):
+        for padding in ['\u2028', '\u2029', '\u00a0', ' ' * 70, '\n']:
+            with self.subTest(padding=padding), patch('flights.private.dialog', return_value={}):
+                self.selected['seller'] = 'Sample Air' + padding + 'Total: USD 100'
+                with self.assertRaises(ConsentError):
+                    self.request()
+
     def test_refuse_stale_changed_or_cancelled_selection(self):
         with self.assertRaises(ConsentError): self.surface.authorize('invented','r1')
         with patch('flights.private.dialog', return_value=None): self.assertIsNone(self.request())
