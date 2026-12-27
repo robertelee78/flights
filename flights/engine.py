@@ -221,6 +221,12 @@ def execute(request):
             return evaluate(payload)
         except LayoutError as exc:
             raise Invalid(str(exc)) from None
+    if op == 'boundary':
+        from flights.boundary import BoundaryError, evaluate
+        try:
+            return evaluate(payload)
+        except BoundaryError as exc:
+            raise Invalid(str(exc)) from None
     if op == 'connections':
         from flights.connections import ConnectionError, evaluate
         try:

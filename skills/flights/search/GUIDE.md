@@ -16,6 +16,7 @@ A session MUST open the file in the second column for the observed situation.
 | A public site or airport board needs checking | [Read a public source](public/GUIDE.md) |
 | Dated timetables and through results need combining | [Enumerate routes](routes/GUIDE.md) |
 | An overnight room, transfer cost or usable rest window needs checking | [Overnight rest](rest/GUIDE.md) |
+| The same-day onward flight is on another ticket | [Check a self-transfer](boundary/GUIDE.md) |
 | Dated routes need terminal, bag and protection evidence | [Bind connection facts](connections/GUIDE.md) |
 | Aircraft, cabin or dated seat maps disagree | [Resolve layout](layout/GUIDE.md) |
 | The traveler needs sale alternatives or a missing-supplier recheck | [Inventory and gaps](inventory/GUIDE.md) |

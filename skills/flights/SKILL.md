@@ -2,7 +2,7 @@
 name: flights
 description: Use for flight planning, public schedule and fare searches, comparing supplied fares, resuming local research, checking a connection or diagnosing installed flight capabilities.
 metadata:
-  version: 0.2.0-dev.14
+  version: 0.2.0-dev.15
 ---
 # Flights
 
@@ -40,6 +40,7 @@ A session MUST open the destination named in the second column for the situation
 | Supplied schedules or through results need matching into dated routes | [Enumerate routes](search/routes/GUIDE.md) |
 | An overnight connection needs a room, rest window or ground transfer check | [Overnight rest](search/rest/GUIDE.md) |
 | The traveler wants a stopover versus same-day comparison or alternative ticket partitions | [Overnight ticket options](compare/overnight/GUIDE.md) |
+| The traveler needs to make a same-day connection on separate tickets | [Check a self-transfer](search/boundary/GUIDE.md) |
 | Dated routes need independent terminal, bag and ticket evidence | [Bind connection facts](search/connections/GUIDE.md) |
 | The cabin sold, aircraft configuration or an equipment change needs checking | [Resolve layout](search/layout/GUIDE.md) |
 | The traveler needs whole-party fare combinations, conditional returns or a coverage receipt | [Inventory and gaps](search/inventory/GUIDE.md) |
