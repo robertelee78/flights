@@ -263,13 +263,15 @@ def evaluate(payload):
         parsed = [_fact(field, raw, transfer, intent['request'], now) for raw in facts]
         # Newer equally authoritative observations supersede earlier ones. Other
         # sources/confidences retain their disagreements instead of being averaged.
+        keys = [(fact.source_kind, fact.confidence, fact.scope,
+                 tuple(sorted(raw['scope']['flight_revisions'].items())))
+                for raw, (fact, problem) in zip(facts, parsed)]
         latest = {}
-        for fact, problem in parsed:
-            key = fact.source_kind, fact.confidence, fact.scope
+        for key, (fact, problem) in zip(keys, parsed):
             latest[key] = max(latest.get(key, fact.observed_at), fact.observed_at)
         active = []
-        for raw, (fact, problem) in zip(facts, parsed):
-            superseded = fact.observed_at < latest[(fact.source_kind, fact.confidence, fact.scope)]
+        for raw, key, (fact, problem) in zip(facts, keys, parsed):
+            superseded = fact.observed_at < latest[key]
             references.append({'field': field, 'value': fact.value, 'unit': fact.unit,
                                'locator': fact.locator, 'observed_at': fact.observed_at,
                                'valid_until': fact.valid_until, 'scope': raw['scope'],

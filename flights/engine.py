@@ -184,6 +184,12 @@ def execute(request):
             return expand(payload)
         except DateError as exc:
             raise Invalid(str(exc)) from None
+    if op == 'connections':
+        from flights.connections import ConnectionError, evaluate
+        try:
+            return evaluate(payload)
+        except ConnectionError as exc:
+            raise Invalid(str(exc)) from None
     if op == 'rest':
         from flights.rest import RestError, evaluate
         try:

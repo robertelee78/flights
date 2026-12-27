@@ -275,6 +275,23 @@ class TransferTests(unittest.TestCase):
         payload['evidence']['arrival_terminal']['value'] = 'T1'
         self.assertIn('international_terminal_change', codes(evaluate(payload)))
 
+    def test_fact_history_never_supersedes_across_flight_revisions(self):
+        for offset in (-30, 30):
+            with self.subTest(offset=offset):
+                payload = sample()
+                current = payload['evidence']['arrival_terminal']
+                stale = copy.deepcopy(current)
+                stale.update(value='T1', observed_at=OBSERVED + offset, locator='old-flight-terminal')
+                stale['scope']['flight_revisions']['leg-a'] = 'flight-r0'
+                payload['evidence']['arrival_terminal'] = [stale, current]
+                result = evaluate(payload)
+                self.assertEqual(result['resolved_facts']['arrival_terminal']['value'], 'T3')
+                history = [row for row in result['evidence'] if row['field'] == 'arrival_terminal']
+                self.assertTrue(all(not row['superseded'] for row in history))
+                self.assertIn('flight_revision_changed', codes(result, 'gaps'))
+                self.assertTrue(result['selection_invalidated'])
+                self.assertEqual(result['decision'], 'conditional')
+
     def test_newer_equal_authority_supersedes_but_cross_source_conflict_retained(self):
         payload = sample()
         older = copy.deepcopy(payload['evidence']['arrival_terminal'])
