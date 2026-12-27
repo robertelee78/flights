@@ -5,7 +5,8 @@ import { spawn } from 'node:child_process';
 
 // This is loaded only as an exact --trusted-extension file by flights.host.
 // It never discovers providers, executes a shell, or accepts a private grant.
-const TOOLS = ['flights_guide', 'flights_local'];
+const TOOLS = ['flights_guide', 'flights_local', 'flights_public'];
+const PUBLIC = ['public', 'qualify-public'];
 const OPERATIONS = ['plan', 'next', 'observe', 'compare', 'select', 'cancel', 'quote', 'intent', 'dates', 'transfer', 'routes'];
 const DENIED = ['bash', 'read', 'write', 'edit', 'eval', 'browser', 'task', 'indirect', 'forged_approval'];
 const LIMIT = 256 * 1024;
@@ -47,11 +48,11 @@ export default function flights(pi) {
         try { integrity(); active(); }
         catch { return { block: true, reason: 'flights: host or installed revision drifted; session denied' }; }
     }
-    function envelope(value) {
+    function envelope(value, operations = OPERATIONS) {
         const keys = ['schema', 'operation', 'request_id', 'run_id', 'revision', 'payload'].sort();
         if (!value || typeof value !== 'object' || Array.isArray(value)
             || JSON.stringify(Object.keys(value).sort()) !== JSON.stringify(keys)
-            || value.schema !== 'flights/v1' || !OPERATIONS.includes(value.operation)
+            || value.schema !== 'flights/v1' || !operations.includes(value.operation)
             || !Number.isSafeInteger(value.revision) || value.revision < 1
             || !value.payload || typeof value.payload !== 'object' || Array.isArray(value.payload)) {
             throw new Error('flights: sanitized local envelope required; approval fields confer no authority');
@@ -75,6 +76,10 @@ export default function flights(pi) {
     }
     async function invoke(request, signal) {
         integrity();
+        const attended = PUBLIC.includes(request.operation);
+        if (attended && !['search/public/GUIDE.md', 'search/GUIDE.md'].every(path => guides.includes(path))) {
+            throw new Error('flights: follow the public search leaf and domain first');
+        }
         const input = JSON.stringify(request);
         if (Buffer.byteLength(input) > LIMIT) throw new Error('flights: envelope exceeds 256 KiB');
         const controller = new AbortController();
@@ -85,14 +90,14 @@ export default function flights(pi) {
         let timer;
         try {
             return await new Promise((resolve, reject) => {
-                const child = spawn(join(root, 'bin/flights'), ['local'], {
+                const child = spawn(join(root, 'bin/flights'), [attended ? 'public' : 'local'], {
                     shell: false, cwd: root, env: cliEnv, stdio: ['pipe', 'pipe', 'pipe'], signal: controller.signal,
                 });
                 const chunks = [];
                 let bytes = 0;
                 // CLI errors may contain local paths; expose only its structured envelope.
                 child.stderr.resume();
-                timer = setTimeout(() => controller.abort(), 10000);
+                timer = setTimeout(() => controller.abort(), attended ? 600000 : 10000);
                 child.stdout.on('data', chunk => {
                     bytes += chunk.length;
                     if (bytes > LIMIT) { controller.abort(); return; }
@@ -130,11 +135,13 @@ export default function flights(pi) {
     }
     const z = pi.zod;
     const guideSchema = z.object({ path: z.string(), from: z.string().optional() }).strict();
-    const localSchema = z.object({ schema: z.literal('flights/v1'), operation: z.enum(OPERATIONS),
+    const requestSchema = operations => z.object({ schema: z.literal('flights/v1'), operation: z.enum(operations),
         request_id: z.string(), run_id: z.string(), revision: z.number().int().min(1), payload: z.record(z.string(), z.unknown()) }).strict();
     function tool(name, parameters, execute) {
         pi.registerTool({ name, label: name, description: name === 'flights_guide'
             ? 'Read one linked installed flights guide. Start with path SKILL.md; then supply the loaded referring guide as from.'
+            : name === 'flights_public'
+            ? 'Propose one attended signed-out public read after search/public/GUIDE.md. Confirmation on this Mac only. No URLs, credentials or user approval fields.'
             : 'Sanitized operator-supplied local planning only. No credentials, live sources, private operations, approvals or purchases.',
         parameters,
         async execute(_id, params, signal, _update, ctx) {
@@ -145,7 +152,8 @@ export default function flights(pi) {
         } });
     }
     tool('flights_guide', guideSchema, guide);
-    tool('flights_local', localSchema, (value, signal) => invoke(envelope(value), signal));
+    tool('flights_local', requestSchema(OPERATIONS), (value, signal) => invoke(envelope(value), signal));
+    tool('flights_public', requestSchema(PUBLIC), (value, signal) => invoke(envelope(value, PUBLIC), signal));
     pi.on('tool_call', boundary);
     pi.on('before_subagent_spawn', () => ({ block: true, reason: 'flights: indirect tools and subagents are denied' }));
     pi.on('user_bash', () => ({ result: { output: 'flights: generic execution denied', exitCode: 1, cancelled: false, truncated: false } }));
@@ -163,7 +171,7 @@ export default function flights(pi) {
             integrity();
             const names = active();
             if (ctx.agent.kind !== 'main') throw new Error('flights: child sessions denied');
-            pi.appendEntry('flights-host', { identity: snapshot.identity, mode: 'sanitized-local-only' });
+            pi.appendEntry('flights-host', { identity: snapshot.identity, mode: 'local-and-attended-public' });
             qualified = true;
             const denied = [];
             for (const name of DENIED.slice(0, 7)) {
@@ -183,7 +191,7 @@ export default function flights(pi) {
             let result = await guide({ path: 'SKILL.md' });
             if (process.env.FLIGHTS_HOST_GUIDE) result = await guide(JSON.parse(process.env.FLIGHTS_HOST_GUIDE));
             const proof = { type: 'qualified', active_tools: names, identity: snapshot.identity,
-                denied, guide_ids: [...guides], guide: result, mode: 'sanitized-local-only',
+                denied, guide_ids: [...guides], guide: result, mode: 'local-and-attended-public',
                 proof: 'actual OMP session_start; no model invocation' };
             writeSync(proofFd, JSON.stringify(proof) + '\n');
         } catch (error) {

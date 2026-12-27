@@ -29,7 +29,7 @@ Updates refresh only enrolled destinations. Restart the host after changes. If a
 
 Ask the **flights** skill to check a supplied connection, reconcile a family fare or expand a date range. One [skill entry](skills/flights/SKILL.md) routes to the relevant procedure; guides are not loaded all at once.
 
-For a dedicated, two-tool planning session, run `flights setup host`, confirm on this Mac, then `flights session --qualify` and `flights session`. The isolated host does not inherit authentication or save provider settings. Use its own login controls if needed. No account data belongs in a prompt.
+For a dedicated planning session, run `flights setup host`, confirm on this Mac, then `flights session --qualify` and `flights session`. The isolated host does not inherit authentication or save provider settings. Use its own login controls if needed. No account data belongs in a prompt.
 
 To use the local engine directly, pipe one JSON request at a time to `flights local`. This synthetic example returns a list of missing choices rather than inventing a traveler or a fare:
 
@@ -40,6 +40,8 @@ printf '%s\n' '{"schema":"flights/v1","operation":"intent","run_id":"example","r
 See [trip input](skills/flights/plan/intent/GUIDE.md), [date windows](skills/flights/plan/dates/GUIDE.md), [dated route matching](skills/flights/search/routes/GUIDE.md), [fare evidence](skills/flights/search/fares/GUIDE.md), [transfer rules](skills/flights/plan/transfer/GUIDE.md) and [local research](skills/flights/plan/research/GUIDE.md). Use opaque references, not passenger names, credentials or payment information. Saved preferences require a separate local decision.
 
 `flights setup browser` downloads hash-pinned browser dependencies after confirmation. Run `flights browser` for the controlled exercise in a dedicated profile, not your normal browser. Use `flights capabilities --json` for evidence and limitations. A successful practice run is not a booking.
+
+On the development branch, [attended public research](skills/flights/search/public/GUIDE.md) is separate from the practice checkout. Ask for a dated schedule or a provider reference. You confirm each site and the disclosed inputs locally. `flights capabilities status --site SITE --json` reports the last scoped read. Use `flights capabilities disable --site SITE` to revoke it. A public lead is not an airline quote; blocked searches remain gaps.
 
 ## Verify
 

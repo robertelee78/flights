@@ -43,6 +43,13 @@ class Context:
         return json.dumps(asdict(self), sort_keys=True)
 
 
+def _known(site):
+    if site == SITE:
+        return True
+    from flights.public_search import adapters
+    return site in adapters()
+
+
 def fixture_context():
     tree = manager.ROOT / 'browser/extension'
     adapter = hashlib.sha256()
@@ -88,14 +95,14 @@ class Matrix:
             row = db.execute('SELECT enabled,generation FROM switches WHERE site=?',(site,)).fetchone()
             if row:
                 return bool(row[0]),row[1]
-        return site == SITE, 0
+        return _known(site), 0
 
     def switch(self, site=SITE):
         with self._open() as db:
             return self._switch(db,site)
 
     def set_enabled(self, site, enabled):
-        if site != SITE or type(enabled) is not bool:
+        if not _known(site) or type(enabled) is not bool:
             raise manager.Refusal('Unknown site switch.')
         with self._open(write=True) as db:
             current, generation = self._switch(db,site)
@@ -113,7 +120,7 @@ class Matrix:
 
     def observe(self, scope, action, state, reason, *, generation):
         # Invoked only on a broker postcondition, never by the CLI or a page.
-        if (scope.site != SITE or action not in ACTIONS or state not in STATES
+        if (not _known(scope.site) or action not in (ACTIONS if scope.site == SITE else ('read',)) or state not in STATES
                 or reason not in ('postcondition_verified','postcondition_failed','selection_mismatch',
                                   'untrusted_observation','unsupported_surface','page_denied')):
             raise manager.Refusal('Invalid capability evidence.')
@@ -131,7 +138,7 @@ class Matrix:
         with self._open() as db:
             enabled, generation = self._switch(db,scope.site)
             actions = {}
-            for action in ACTIONS:
+            for action in (ACTIONS if scope.site == SITE else ('read',)):
                 state, observed, reason = self._latest(db,scope,action)
                 actions[action] = dict(state=state,observed_at=observed,reason=reason,
                                        supported=enabled and state=='observed' and scope.flow=='attended')
@@ -155,8 +162,12 @@ def _command(argv):
     parser = argparse.ArgumentParser(prog='flights capabilities')
     parser.add_argument('action',nargs='?', choices=('status','disable','enable'),default='status')
     parser.add_argument('--json',action='store_true')
+    parser.add_argument('--site', default=SITE)
     args = parser.parse_args(argv)
     from flights import browser_setup
+    from flights.public_search import adapters, scope
+    if not _known(args.site):
+        raise manager.Refusal('Unknown site. Use flights capabilities status --json for the roster.')
     info = manager.load_receipt()
     receipt = info['integrations'].get('browser')
     if not receipt:
@@ -168,15 +179,19 @@ def _command(argv):
     else:
         matrix = Matrix(browser_setup.paths(manager.ROOT,receipt)['data'])
         if args.action == 'disable':
-            matrix.set_enabled(SITE,False)
+            matrix.set_enabled(args.site,False)
         elif args.action == 'enable':
-            if private.dialog('Re-enable the controlled site?', 'Synthetic exercise only. Old grants stay revoked.') is not None:
-                matrix.set_enabled(SITE,True)
-        report = matrix.report(fixture_context())
+            if private.dialog('Re-enable this site?', args.site + '\\nOld grants stay revoked. A fresh decision is required.') is not None:
+                matrix.set_enabled(args.site,True)
+        report = matrix.report(fixture_context() if args.site == SITE else scope(args.site))
+        if args.site != SITE:
+            report['continuation'] = 'Only the named public read is in scope. A lead is not a verified fare.'
+    report['site'] = args.site
+    report['public_sites'] = sorted(adapters())
     if args.json:
         print(json.dumps(report,sort_keys=True))
     else:
-        print('Controlled fixture:', 'enabled' if report['enabled'] else 'disabled')
+        print(args.site + ':', 'enabled' if report['enabled'] else 'disabled')
         for action, evidence in report['actions'].items():
             print(action, evidence['state'], evidence['observed_at'] or 'not observed', evidence['reason'])
         print(report['continuation'])

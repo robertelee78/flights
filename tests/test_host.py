@@ -63,10 +63,10 @@ class InstalledHost(unittest.TestCase):
         self.assertFalse(config.exists())
         registration = self.managed / host.RECORD
         record = json.loads(registration.read_text())
-        self.assertEqual(['flights_guide', 'flights_local'], record['proof']['active_tools'])
+        self.assertEqual(['flights_guide', 'flights_local', 'flights_public'], record['proof']['active_tools'])
         self.assertEqual(['SKILL.md'], record['proof']['guide_ids'])
         self.assertTrue(record['omp']['version'].startswith('omp/'))
-        self.assertEqual('sanitized-local-only', record['mode'])
+        self.assertEqual('local-and-attended-public', record['mode'])
         proof = json.loads(self.cmd(self.bin, 'session', '--qualify'))
         self.assertEqual(record['snapshot']['identity'], proof['identity'])
         guide = json.loads(self.cmd(self.bin, 'session', '--guide', 'plan/GUIDE.md', '--from', 'SKILL.md'))

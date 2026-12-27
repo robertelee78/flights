@@ -374,7 +374,7 @@ def setup(root, previous):
     registration.chmod(0o600)
     return {'schema': SCHEMA, 'version': lock['playwright'], 'paths': [RECORD],
             'ownership': {RECORD: _hash(registration)}, 'digest': _digest(record),
-            'mode': 'controlled-pages-only', 'runtime': str(runtime), 'install_root': plan['install_root']}
+            'mode': 'controlled-and-attended-public', 'runtime': str(runtime), 'install_root': plan['install_root']}
 
 
 def update(root, previous):
@@ -418,7 +418,7 @@ def check(root, receipt):
         if any(record[key] != expected[key] for key in ('identity', 'paths', 'extension_id', 'extension_version')):
             raise manager.Refusal('Browser, extension, Python or broker revision drifted.')
         _qualify(record['paths'], _lock(root))
-        cause, ok = 'Pinned browser and dedicated native registration verified; controlled pages only.', True
+        cause, ok = 'Pinned browser verified. Public reads require confirmation; checkout is synthetic only.', True
     except (manager.Refusal, OSError, ValueError, KeyError, TypeError) as exc:
         cause, ok = str(exc), False
     return [{'capability': 'browser', 'ok': ok, 'cause': cause, 'remedy': '' if ok else REMEDY, 'optional': False}]

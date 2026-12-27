@@ -32,4 +32,4 @@ A session MUST identify the question, source and scope before drawing a conclusi
 
 ## Unavailable capabilities
 
-A session MUST explain that this revision provides no live search, booking, account operation or monitoring. The traveler MAY provide sanitized constraints for [intake](intake/GUIDE.md) or a sanitized source for [evidence inspection](evidence/GUIDE.md); the session MUST NOT substitute a live claim or an unqualified browser action.
+A session MUST explain that this revision provides no booking, account operation or monitoring. The traveler MAY provide sanitized constraints for [intake](intake/GUIDE.md) or a sanitized source for [evidence inspection](evidence/GUIDE.md); the session MUST NOT substitute a live claim or an unqualified browser action.

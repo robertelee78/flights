@@ -1,4 +1,4 @@
-"""Qualified, isolated OMP entry point for public-only local planning.
+"""Qualified OMP entry point for local planning and attended, signed-out reads.
 
 No global agent configuration is installed. The registration is an owned,
 root-relative qualification record, consumed only by ``flights session``.
@@ -21,7 +21,7 @@ from flights import manager
 SCHEMA = 'flights/integration-host-v1'
 RECORD = '.git/flights-host.json'
 EXTENSION = 'host/omp.mjs'
-TOOLS = ['flights_guide', 'flights_local']
+TOOLS = ['flights_guide', 'flights_local', 'flights_public']
 PROOF_MODEL = 'openai-codex/gpt-6.3-astra'
 REMEDY = 'Run flights setup host to qualify the installed OMP; restart flights session.'
 
@@ -92,8 +92,9 @@ def _command(root, omp, rpc, model=PROOF_MODEL):
                '--no-skills', '--no-rules', '--no-context-files', '--no-lsp',
                '--no-pty', '--no-session', '--no-title', '--offline', '--no-prewalk',
                '--model', model,
-               '--system-prompt', 'Flights pilot: sanitized local planning only. Start with flights_guide SKILL.md. '
-               'Only flights_guide and flights_local are authorized. No accounts, private data, live reads or purchases.']
+               '--system-prompt', 'Start with flights_guide SKILL.md. Use flights_local for sanitized planning. '
+               'Use flights_public only for traveler-requested signed-out reads after the public guide. '
+               'The operator must confirm on this Mac. No accounts, private data, holds or purchases.']
     if rpc:
         command.extend(['--mode', 'rpc', '--no-ui'])
     return command
@@ -190,7 +191,7 @@ def preview(root, previous):
     snapshot = _snapshot(root)
     return {'component': 'host', 'host': omp, 'identity': snapshot['identity'],
             'digest': hashlib.sha256(_json(snapshot).encode()).hexdigest(),
-            'paths': [RECORD], 'tools': TOOLS[:], 'mode': 'sanitized-local-only',
+            'paths': [RECORD], 'tools': TOOLS[:], 'mode': 'local-and-attended-public',
             'scope': 'Isolated OMP invocation only; no global agent configuration or credentials.'}
 
 
@@ -202,12 +203,12 @@ def setup(root, previous):
     if preview(root, previous) != expected:
         raise manager.Refusal('host changed during qualification; rerun setup')
     record = {'schema': 'flights/host-qualification-v1', 'omp': expected['host'],
-              'snapshot': snapshot, 'proof': proof, 'mode': 'sanitized-local-only'}
+              'snapshot': snapshot, 'proof': proof, 'mode': 'local-and-attended-public'}
     manager.save(root / RECORD, record)
     os.chmod(root / RECORD, 0o600)
     return {'schema': SCHEMA, 'version': expected['host']['version'], 'paths': [RECORD],
             'ownership': {RECORD: _hash(root / RECORD)}, 'digest': expected['digest'],
-            'mode': 'sanitized-local-only'}
+            'mode': 'local-and-attended-public'}
 
 
 def update(root, previous):
@@ -227,7 +228,7 @@ def check(root, receipt):
         record = _record(root, receipt)
         if record['omp'] != _omp() or record['snapshot'] != _snapshot(root):
             raise manager.Refusal('OMP version, executable, engine or loaded guide revision drifted')
-        cause, ok = 'qualified isolated OMP; sanitized local planning only', True
+        cause, ok = 'qualified isolated OMP; public reads require separate browser setup and confirmation', True
     except (manager.Refusal, OSError, ValueError, KeyError, TypeError) as exc:
         cause, ok = str(exc), False
     return [{'capability': 'host', 'ok': ok, 'cause': cause,

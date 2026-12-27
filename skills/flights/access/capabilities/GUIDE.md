@@ -11,6 +11,7 @@ A session working this leaf MUST also follow the [access domain rules](../GUIDE.
 1. The operator MAY run `flights capabilities status --json` on a managed installation. The session MUST distinguish the local fixture from live airline operations and independently check `enabled`, scope, observation date and per-action `supported` before making a claim.
 2. The operator MAY use `flights capabilities disable` to stop the controlled site. The broker MUST reject work issued under an earlier switch generation. Only the operator MAY re-enable with `flights capabilities enable` and a native confirmation; a new activation is still required.
 3. The session MUST report changed layouts, blocked flows and unverified operations separately. A session MUST NOT treat a previous observation, release note or successful search as authorization to perform any checkout action.
+4. For a public site the operator MUST add `--site SITE` to the same status, disable or enable command, using a slug from `public_sites`. The session MUST distinguish an observed `read` (possibly an undated lead or reference only) from the separate unqualified claims in `live`. The session MAY use [public research](../../search/public/GUIDE.md) for a new attended check.
 
 ## What the results mean
 
