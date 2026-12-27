@@ -342,6 +342,25 @@ def install(argv):
             print('Add this directory to PATH:', Path(info['cli']).parent)
 
 
+def prepare_update_integrations(before, candidate, staged_root):
+    """Qualify enrolled components in the staged generation, never in the live checkout."""
+    if set(before['integrations']) - {'host'} or sys.version_info < (3, 12):
+        raise Refusal('enrolled integrations need a qualified update handler')
+    probe = '''import json,sys
+from pathlib import Path
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root))
+from flights import host
+print(json.dumps({'host': host.update(root, json.load(sys.stdin)['host'])}))
+'''
+    process = subprocess.run([sys.executable, '-IB', '-c', probe, staged_root],
+                             input=json.dumps(before['integrations']), capture_output=True,
+                             text=True, timeout=120)
+    if process.returncode:
+        raise Refusal('staged host failed qualification; inspect flights doctor and setup host')
+    return json.loads(process.stdout)
+
+
 def main(argv):
     try:
         if argv[:1] != ['update'] and argv != ['_install']:
@@ -353,11 +372,22 @@ def main(argv):
         elif argv[:1] == ['update']:
             from flights.update import update
             return update(argv[1:]) or 0
+        elif argv[:1] in (['local'], ['session']):
+            if sys.version_info < (3, 12):
+                raise Refusal('use Python 3.12 or later for the local engine')
+            if argv == ['local']:
+                from flights.engine import local
+                return local()
+            if argv[0] == 'session':
+                from flights.host import launch
+                return launch(argv[1:]) or 0
+            raise Refusal('flights local takes one JSON request on stdin')
         elif argv == ['version']:
             print(json.dumps(identity(ROOT), sort_keys=True))
         elif argv in ([], ['help'], ['--help']):
             print('Usage: flights version | update [--check] [--no-guidance] [--verbose] | help\n'
-                  '       flights status [--json] | doctor [--json] | setup COMPONENT | uninstall')
+                  '       flights status [--json] | doctor [--json] | setup COMPONENT | uninstall\n'
+                  '       flights local < request.json | session')
         elif argv[0] in ('status', 'doctor', 'setup', 'uninstall'):
             from flights.lifecycle import main as lifecycle
             return lifecycle(argv)

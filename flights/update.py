@@ -400,6 +400,11 @@ def update(argv):
         work = directory / 'work'
         journaled = False
         try:
+            # A killed launcher probe predates the journal. Remove only its
+            # disposable directory before preparing a fresh generation.
+            for probe in directory.glob('tool-probe-*'):
+                if probe.is_dir() and not probe.is_symlink():
+                    shutil.rmtree(probe)
             if work.exists():
                 # Abandoned pre-journal staging never changed installed code or targets.
                 shutil.rmtree(work)

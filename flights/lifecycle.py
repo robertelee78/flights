@@ -21,6 +21,9 @@ from flights import manager
 
 # Component owners explicitly add their hook here when the capability ships.
 INTEGRATIONS = {}
+if sys.version_info >= (3, 12):
+    from flights import host
+    INTEGRATIONS['host'] = host
 COMPONENTS = ('host', 'browser', 'scheduler')
 
 
@@ -52,6 +55,14 @@ def _inspection(info):
     checks.append(_check('engine runtime', engine_runtime,
                          'Python 3.12 or later' if engine_runtime else 'Python 3.12 or later is required for the engine',
                          '' if engine_runtime else 'Install Python 3.12 or later before using the engine.', True))
+    if engine_runtime:
+        from flights.storage_protection import MacOSProtection, StorageError
+        try:
+            MacOSProtection().verify(Path.home()/'Library/Application Support/flights')
+            checks.append(_check('storage volume', True, 'verified encrypted volume', '', True))
+        except StorageError as exc:
+            checks.append(_check('storage volume', False, str(exc),
+                                 'Use an unlocked FileVault volume to persist research.', True))
     for target in info['targets']:
         path = Path(target)
         good = manager.matches_copy(path, info) if info['mode'] == 'copy' else manager.same_link(path, root/'skills/flights')
@@ -150,7 +161,9 @@ def _setup(component):
         if hook is None:
             raise manager.Refusal(component + ' integration is not available in this revision')
         actual, checks = _inspection(info)
-        if any(not c['ok'] and not c['optional'] for c in checks):
+        # Permit requalification of this component only. Its preview verifies
+        # ownership; unrelated required checks must still pass.
+        if any(not c['ok'] and not c['optional'] and c['capability'] != component for c in checks):
             raise manager.Refusal('installation is inconsistent; run flights doctor before setup')
         previous = info['integrations'].get(component)
         if previous is not None:

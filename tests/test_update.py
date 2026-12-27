@@ -287,6 +287,13 @@ raise SystemExit(m.main(['update']))
         self.cmd(self.cli, 'update')
         self.assertEqual(revision, self.receipt()['revision'])
 
+    def test_abandoned_launcher_probe_does_not_mask_success(self):
+        self.managed_install()
+        self.invoke("(u._directory(m.ROOT)/'tool-probe-abandoned').mkdir(parents=True)")
+        revision = self.advance()
+        self.assertIn('Restart', self.cmd(self.cli, 'update'))
+        self.assertEqual(revision, self.receipt()['revision'])
+
     def test_death_mid_fast_forward_never_partially_replaces_running_tools(self):
         old = self.managed_install()
         target = self.advance()

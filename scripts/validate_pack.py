@@ -12,7 +12,7 @@ LINK = re.compile(r'(?<!!)\[[^\]]+\]\(([^)]+)\)')
 HEADING = re.compile(r'^#{1,6}\s+(.+?)\s*#*\s*$', re.M)
 KEBAB = re.compile(r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
 SEMVER = re.compile(r'^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$')
-CLIENT = re.compile(r'\b(?:claude|codex|opencode|omp|cursor|anthropic)\b', re.I)
+CLIENT = re.compile(r'\b(?i:claude|codex|opencode|omp|anthropic)\b|\bCursor\b|\.cursor/')
 ABSOLUTE = re.compile(r'(?<![\w:])/(?:Users|home|opt|tmp|var|root|private|workspace|mnt)/|[A-Za-z]:\\', re.I)
 
 
