@@ -2,7 +2,7 @@
 name: flights
 description: Use for flight planning, comparing supplied fares, resuming local research, checking a connection or diagnosing installed flight capabilities.
 metadata:
-  version: 0.1.0-dev.12
+  version: 0.1.0-dev.13
 ---
 # Flights
 
@@ -39,6 +39,7 @@ A session MUST open the destination named in the second column for the situation
 | The traveler wants to record, resume or compare a set of supplied options | [Local research](plan/research/GUIDE.md) |
 | The traveler wants to organize trip constraints | [Intake](plan/intake/GUIDE.md) |
 | Travel dates, nights, ages or deadlines need checking | [Dates](plan/dates/GUIDE.md) |
+| A connection, terminal or baggage transfer is in question | [Check a connection](plan/transfer/GUIDE.md) |
 | The traveler needs effective rules for a specific trip or wants to change saved preferences | [Resolve intent](plan/intent/GUIDE.md) |
 | The traveler supplies a flight observation to inspect | [Evidence](plan/evidence/GUIDE.md) |
 | The request concerns planning but the next operation is unclear | [Planning](plan/GUIDE.md) |

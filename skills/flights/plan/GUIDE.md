@@ -14,6 +14,7 @@ A session MUST open the destination named in the second column for the situation
 |---|---|
 | Trip requirements need organizing | [Intake](intake/GUIDE.md) |
 | A date window, stay length or age boundary needs evaluation | [Dates](dates/GUIDE.md) |
+| The traveler needs to evaluate a supplied connection | [Check a connection](transfer/GUIDE.md) |
 | Party, route and policy choices need resolution or review | [Resolve intent](intent/GUIDE.md) |
 | Several supplied options need a repeatable comparison | [Local research](research/GUIDE.md) |
 | A supplied flight statement needs assessment | [Evidence](evidence/GUIDE.md) |

@@ -184,6 +184,12 @@ def execute(request):
             return expand(payload)
         except DateError as exc:
             raise Invalid(str(exc)) from None
+    if op == 'transfer':
+        from flights.transfers import TransferError, evaluate
+        try:
+            return evaluate(payload)
+        except TransferError as exc:
+            raise Invalid(str(exc)) from None
     if op == 'quote':
         from flights.quotes import QuoteError, evaluate
         try:
