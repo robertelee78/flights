@@ -145,8 +145,15 @@ async function control(operation) {
     if (result.status === 'blocked' || result.status === 'detached') detach();
     return result;
   } catch (_) {
-    detach(); await request('interrupt');
-    return {status: 'blocked', state: 'stopped', reason: 'unverified_page'};
+    const interrupted = generation !== epoch;
+    detach();
+    if (interrupted) {
+      await request('interrupt');
+      return {status: 'blocked', state: 'stopped', reason: 'interrupted'};
+    }
+    const result = await request('refuse', {...scope, step: command.step});
+    state = result.state;
+    return result;
   }
 }
 chrome.runtime.onMessage.addListener((message, sender, respond) => {

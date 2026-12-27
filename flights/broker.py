@@ -157,6 +157,12 @@ class Broker:
         self.pending = None  # A timeout, mismatch or duplicate can never replay a click.
         if not step or msg['step'] != step['nonce'] or self.clock() >= step['until']:
             raise Denied('step_denied')
+        if msg['operation'] == 'refuse':
+            # A trusted adapter could not verify the requested control. Never
+            # accept a caller-selected action, reason or positive observation.
+            self.matrix.observe(self.context, step['action'], 'blocked', 'page_denied',
+                                generation=self.generation)
+            raise Denied('page_denied')
         expected = self.state if step['action'] == 'read' else ACTIONS[step['action']][1]
         try:
             observation = _snapshot(msg['snapshot'])
@@ -182,6 +188,7 @@ class Broker:
                 'activate': {'tab', 'url', 'version', 'snapshot'},
                 'action': {'grant', 'tab', 'url', 'revision', 'action'},
                 'complete': {'grant', 'tab', 'url', 'revision', 'step', 'snapshot'},
+                'refuse': {'grant', 'tab', 'url', 'revision', 'step'},
                 'user_control': set(), 'cancel': set(), 'disable': set(),
                 'interrupt': set(), 'abandon': set(), 'status': set(),
             }
@@ -195,7 +202,7 @@ class Broker:
                 result = self._activate(msg)
             elif op == 'action':
                 result = self._action(msg)
-            elif op == 'complete':
+            elif op in ('complete', 'refuse'):
                 result = self._complete(msg)
             elif op == 'status':
                 result = {'status': 'ok', 'state': self.state, 'enabled': self.enabled,

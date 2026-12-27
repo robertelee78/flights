@@ -17,6 +17,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from flights.broker import EXTENSION_ORIGIN, public_fixture
+from flights.capabilities import Matrix, fixture_context
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -104,9 +105,13 @@ def walk(runtime):
                 evidence['cases'].append('continue_hold_purchase_denied_without_click')
                 for drift in ['Change fee', 'Change currency', 'Change itinerary', 'Wrong account',
                               'Disguise hold as search', 'Show challenge', 'Break next postcondition']:
-                    reset(); fixture.bring_to_front()
+                    reset()
                     fixture.get_by_role('button', name=drift, exact=True).click()
-                    perform('Search', 'blocked')
+                    denied = perform('Search', 'blocked')
+                    reason = 'postcondition_failed' if drift == 'Break next postcondition' else 'page_denied'
+                    assert denied['reason'] == reason, (drift, denied)
+                    action = Matrix(data).report(fixture_context())['actions']['search']
+                    assert action['state'] == 'regressed' and not action['supported'] and action['reason'] == reason
                     assert fixture.locator('#transactions').inner_text() == 'Commitments: 0'
                 evidence['cases'].append('material_drift_challenge_ambiguous_control_postcondition_denied')
                 reset()

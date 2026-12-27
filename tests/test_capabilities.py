@@ -69,6 +69,19 @@ class CapabilityTests(unittest.TestCase):
             self.matrix.observe(self.scope,'read','observed','postcondition_verified',generation=0)
         self.assertEqual('blocked',self.request('enable',approved=True)['status'])
 
+    def test_only_a_current_step_can_report_a_page_refusal(self):
+        self.complete('search','selected')
+        grant = self.activate()
+        self.request('action', **grant, action='search')
+        self.assertEqual(self.request('refuse', **grant, step='not-issued')['reason'],'step_denied')
+        self.assertTrue(self.matrix.report(self.scope)['actions']['search']['supported'])
+        self.request('abandon')
+        grant = self.activate()
+        nonce = self.request('action', **grant, action='search')['step']
+        self.assertEqual(self.request('refuse', **grant, step=nonce)['reason'],'page_denied')
+        self.assertEqual(self.matrix.report(self.scope)['actions']['search']['state'],'regressed')
+        self.assertFalse(self.request('status')['attached'])
+
     def test_changed_page_revokes_before_action(self):
         grant = self.activate()
         with patch('flights.broker.fixture_context',return_value=replace(self.scope,page='next')):

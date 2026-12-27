@@ -145,6 +145,13 @@ class Matrix:
 
 
 def main(argv):
+    try:
+        return _command(argv)
+    except (private.ConsentError, sqlite3.Error) as exc:
+        raise manager.Refusal('Capability evidence or local approval unavailable. Run flights doctor.') from exc
+
+
+def _command(argv):
     parser = argparse.ArgumentParser(prog='flights capabilities')
     parser.add_argument('action',nargs='?', choices=('status','disable','enable'),default='status')
     parser.add_argument('--json',action='store_true')
