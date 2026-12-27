@@ -372,9 +372,12 @@ def main(argv):
         elif argv[:1] == ['update']:
             from flights.update import update
             return update(argv[1:]) or 0
-        elif argv[:1] in (['local'], ['session']):
+        elif argv[:1] in (['local'], ['session'], ['preferences']):
             if sys.version_info < (3, 12):
                 raise Refusal('use Python 3.12 or later for the local engine')
+            if argv[0] == 'preferences':
+                from flights.intent import preferences
+                return preferences(argv[1:])
             if argv == ['local']:
                 from flights.engine import local
                 return local()
@@ -387,7 +390,7 @@ def main(argv):
         elif argv in ([], ['help'], ['--help']):
             print('Usage: flights version | update [--check] [--no-guidance] [--verbose] | help\n'
                   '       flights status [--json] | doctor [--json] | setup COMPONENT | uninstall\n'
-                  '       flights local < request.json | session')
+                  '       flights local < request.json | session | preferences {view,apply,correct,revoke,forget}')
         elif argv[0] in ('status', 'doctor', 'setup', 'uninstall'):
             from flights.lifecycle import main as lifecycle
             return lifecycle(argv)

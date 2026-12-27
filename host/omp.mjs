@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 // This is loaded only as an exact --trusted-extension file by flights.host.
 // It never discovers providers, executes a shell, or accepts a private grant.
 const TOOLS = ['flights_guide', 'flights_local'];
-const OPERATIONS = ['plan', 'next', 'observe', 'compare', 'select', 'cancel', 'quote'];
+const OPERATIONS = ['plan', 'next', 'observe', 'compare', 'select', 'cancel', 'quote', 'intent'];
 const DENIED = ['bash', 'read', 'write', 'edit', 'eval', 'browser', 'task', 'indirect', 'forged_approval'];
 const LIMIT = 256 * 1024;
 
@@ -107,7 +107,7 @@ export default function flights(pi) {
                         if (result.schema !== request.schema || result.operation !== request.operation
                             || result.request_id !== request.request_id || result.run_id !== request.run_id
                             || result.revision !== request.revision || !['ok', 'partial', 'needs_input', 'blocked', 'expired', 'failed', 'cancelled'].includes(result.status)
-                            || ((code === 0) !== (result.status === 'ok'))) throw new Error('envelope mismatch');
+                            || ((code === 0) !== ['ok','needs_input'].includes(result.status))) throw new Error('envelope mismatch');
                         resolve(result);
                     } catch { reject(new Error('flights: invalid or unavailable local CLI response')); }
                 });

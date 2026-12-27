@@ -29,6 +29,26 @@ class Engine(unittest.TestCase):
         self.assertEqual(response['authority'],'local-only')
         return response['result']
 
+    @unittest.skipUnless(sys.platform=='darwin', 'encrypted macOS volume required')
+    def test_intent_resolution_and_immutable_plan_binding(self):
+        from test_intent import request
+        brief = request()
+        snapshot = self.invoke('intent','resolve',{'request':brief})
+        self.assertEqual(snapshot['effective_policy']['outbound']['long_haul_preference'],'first')
+        partial = self.invoke('intent','incomplete',{'request':{'origin':'AAA'}})
+        self.assertEqual(partial['status'],'needs_input')
+        task = dict(source='manual',market='US',date_pair=['2027-04-10','2027-04-20'],
+                    journey_shape='round_trip',party=['traveler-a'],cabin='business',query_variant='base')
+        plan = dict(request={'origin':'AAA','destination':'BBB'},policy_revision='builtin-v1',
+                    tasks=[task],resolved_intent=snapshot)
+        self.assertEqual(self.invoke('plan','saved',plan)['task_count'],1)
+        task['party']=['other']
+        self.invoke('plan','wrong',plan,code=2,revision=2)
+        task['party']=['traveler-a']
+        snapshot['effective_policy']['outbound']['self_transfer'] = True
+        self.invoke('plan','forged',plan,code=2,revision=2)
+        self.invoke('preferences','no',{'approved':True},code=2)
+
     def test_guide_graph_and_no_authority(self):
         leaf = 'plan/research/GUIDE.md'
         self.assertEqual(self.invoke('guide','a',{'path':'SKILL.md'})['path'], 'SKILL.md')

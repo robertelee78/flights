@@ -13,6 +13,7 @@ A session MUST open the destination named in the second column for the situation
 | Situation | Open |
 |---|---|
 | Trip requirements need organizing | [Intake](intake/GUIDE.md) |
+| Party, route and policy choices need resolution or review | [Resolve intent](intent/GUIDE.md) |
 | Several supplied options need a repeatable comparison | [Local research](research/GUIDE.md) |
 | A supplied flight statement needs assessment | [Evidence](evidence/GUIDE.md) |
 | A requested capability is not available | [Unavailable capabilities](#unavailable-capabilities) |

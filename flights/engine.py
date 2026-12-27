@@ -118,16 +118,36 @@ def research(request):
     op, payload = request['operation'], request['payload']
     if op not in {'plan', 'next', 'observe', 'compare', 'select', 'cancel'}:
         raise Invalid('Unsupported operation. Only local planning is available; no purchase or account access.')
+    _manual_fields(payload)
     if op == 'plan':
         brief = payload.get('request')
-        if not isinstance(brief, dict) or set(brief) != {'origin','destination'}:
-            raise Invalid('Supply only origin and destination airport codes in request.')
+        if 'resolved_intent' in payload:
+            from flights.intent import resolve
+            snapshot = payload['resolved_intent']
+            if not isinstance(snapshot, dict):
+                raise Invalid('Expected a resolved trip snapshot.')
+            effective = resolve({'request': snapshot.get('request'), 'policy': snapshot.get('policy')})
+            if effective != snapshot or effective['status'] != 'ok':
+                raise Invalid('Resolve this request again; the snapshot changed or has open issues.')
+            trip = effective['request']
+            if (brief != {k:trip[k] for k in ('origin','destination')}
+                    or payload.get('policy_revision') != effective['policy']['revision']):
+                raise Invalid('The route or policy revision differs from the trip snapshot.')
+            members = sorted(m['traveler_ref'] for m in trip['party'])
+            for task in payload.get('tasks', []):
+                if (sorted(task['party']) != members or task.get('market') != trip['point_of_sale']
+                        or task.get('cabin') not in ('first','business')):
+                    raise Invalid('Task party, point of sale or cabin does not match this trip.')
+            payload = {k:v for k,v in payload.items() if k != 'resolved_intent'}
+            payload['request'] = effective
+        else:
+            if not isinstance(brief, dict) or set(brief) != {'origin','destination'}:
+                raise Invalid('Supply only origin and destination airport codes in request.')
         for code in brief.values():
             _public_text(code, r'[A-Z]{3}')
         if brief['origin'] == brief['destination']:
             raise Invalid('Select distinct airports.')
-        _public_text(payload.get('policy_revision'), r'[a-zA-Z0-9_.-]{1,64}')
-    _manual_fields(payload)
+        _public_text(payload.get('policy_revision'), r'[a-zA-Z0-9_.:-]{1,64}')
     try:
         with Storage() as store:
             return Ledger(store).execute(op, request['request_id'], request['run_id'],
@@ -140,6 +160,12 @@ def execute(request):
     op, payload = request['operation'], request['payload']
     if op == 'guide':
         return guide(payload)
+    if op == 'intent':
+        from flights.intent import IntentError, resolve
+        try:
+            return resolve(payload)
+        except IntentError as exc:
+            raise Invalid(str(exc)) from None
     if op == 'quote':
         from flights.quotes import QuoteError, evaluate
         try:
@@ -160,7 +186,10 @@ def local():
         _validate_request(request)
         response.update({k: request[k] for k in ('request_id', 'operation', 'run_id', 'revision')})
         result = execute(request)
-        response.update(status='ok', result=result, authority='local-only')
+        status = 'needs_input' if result.get('status') == 'needs_input' else 'ok'
+        response.update(status=status, result=result, authority='local-only')
+        if status == 'needs_input':
+            response['next'] = 'clarify the listed issues before planning'
     except (Invalid, StorageError) as exc:
         response.update(status='blocked', reason=str(exc))
         code = 75 if isinstance(exc, StorageError) and 'locked by another' in str(exc) else 2
