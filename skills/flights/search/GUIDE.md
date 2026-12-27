@@ -1,0 +1,23 @@
+---
+name: search
+description: Domain for evaluating flight evidence. Open to assess a traveler's supplied fare or price change.
+---
+# Search evidence
+
+Only the airline can confirm an actual offer. Local calculations do not verify airline inventory or reserve anything.
+
+## Route
+
+A session MUST open the file in the second column for the observed situation.
+
+| Situation | Open |
+|---|---|
+| A total, ticket partition or fee needs checking | [Fare reconciliation](fares/GUIDE.md) |
+
+## Rules for the whole domain
+
+A session MUST distinguish supplied, inferred, conflicting and missing information. It MUST NOT use a route estimate as an airline offer, supply user identifiers, or imply that an observed price is held. The traveler alone makes a purchase.
+
+## Request format
+
+A session MUST follow the [typed operation contract](../plan/GUIDE.md#shared-mechanics) when using local calculations. The session MUST label the result as based on supplied data; a new fetch is not implied.

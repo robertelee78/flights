@@ -140,6 +140,12 @@ def execute(request):
     op, payload = request['operation'], request['payload']
     if op == 'guide':
         return guide(payload)
+    if op == 'quote':
+        from flights.quotes import QuoteError, evaluate
+        try:
+            return evaluate(payload)
+        except QuoteError as exc:
+            raise Invalid(str(exc)) from None
     return research(request)
 
 

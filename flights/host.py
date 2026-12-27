@@ -126,7 +126,11 @@ def _probe(root, omp, snapshot, guide=None):
                 {'id': 'shell-denial', 'type': 'bash', 'command': 'printf flights-host-shell-probe'},
             )) + '\n'
             try:
-                command = ['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)(deny network*)']
+                # Permit the isolated daemon's local socket, not network traffic.
+                # Blocking its bind leaves a detached startup-failure writer
+                # racing teardown of this short-lived home.
+                profile = '(version 1)(allow default)(deny network*)(allow network* (local unix-socket) (remote unix-socket))'
+                command = ['/usr/bin/sandbox-exec', '-p', profile]
                 process = subprocess.run(command + _command(root, omp, True), cwd=home, env=env,
                                          input=frames, text=True, capture_output=True,
                                          pass_fds=(proof.fileno(),), timeout=25)
