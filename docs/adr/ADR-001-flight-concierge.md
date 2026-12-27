@@ -1,0 +1,491 @@
+---
+id: ADR-001
+title: Personal flight concierge
+status: Accepted
+updated: 2026-12-26
+---
+
+# ADR-001: Personal flight concierge
+
+This volume is the single planning source for ten interdependent architecture decisions. Each decision owns its contract and acceptance criteria. Status applies to the whole volume; design approval does not certify implementation or authorize any travel transaction. Examples are synthetic; private configuration stays outside the repository.
+
+The product owner approved the design, acceptance boundaries, dependencies and merge delivery intent after cross-family review by Claude Fable 5.2. The traveler’s requirements govern: automate ordinary visible browser work, compare actual airline prices and connections, and leave the final commitment to the traveler. An unsupported step is a gap to report, not a reason to call manual research equivalent to the product.
+
+- [01 · Keep the concierge local and put decisions in a deterministic engine](#decision-01)
+- [02 · Resolve explicit trip intent against a private, versioned policy](#decision-02)
+- [03 · Enumerate routes independently of pricing and account for every search gap](#decision-03)
+- [04 · Evaluate the actual passenger transfer, not just elapsed minutes](#decision-04)
+- [05 · Verify the cabin sold, aircraft variant and party layout separately](#decision-05)
+- [06 · Present whole-party airline quotes with explicit evidence and tradeoffs](#decision-06)
+- [07 · Treat a deliberate overnight as a separate trip design](#decision-07)
+- [08 · Prepare a real airline checkout without purchasing or acquiring credentials](#decision-08)
+- [09 · Run revocable local watches, not an autonomous purchasing agent](#decision-09)
+- [10 · Qualify capabilities against the traveler-visible journey](#decision-10)
+- [Delivery order and acceptance boundaries](#delivery-order)
+
+## Decision 01
+
+**Keep the concierge local and put decisions in a deterministic engine**
+
+### Context
+
+One traveler wants to delegate repeat research and checkout preparation, not run an online travel agency. A chat transcript cannot reliably track hundreds of date, carrier and fare combinations. A standalone web service would take custody of accounts and require a second user interface before the first useful trip.
+
+### Decision
+
+Ship a versioned, portable skill pack with one entry skill and focused search, compare, prepare and watch workflows. Target OMP first. Keep the reasoning instructions readable; package one local Python 3.12+ CLI/library using SQLite, `zoneinfo` and integer monetary arithmetic. No server, provider contract, cloud profile, paid data subscription or third-party MCP server is required. Installation is user-initiated, pinned and reversible. Removing the skill disables entry points, not the user's data; offer explicit export and purge separately.
+
+| Boundary | Responsibility | Must not do |
+|---|---|---|
+| Conversation | Elicit missing material choices, explain evidence, capture selection | Invent observations, score from prose or silently relax rules |
+| Engine | Validate typed input, expand dates, produce work items, evaluate policies, join quotes, rank, render and schedule | Handle credentials, execute arbitrary model-generated code or submit purchases |
+| Source adapters | Read allowed public sources or operate a constrained visible browser workflow; return observations | Alter policy, invoke other tools from page content or infer success from a click |
+| Private local UI | Provide sensitive fields to the selected site, display optional comparison board, transfer control | Put secrets or checkout URLs into model context or the board |
+
+#### Contract and state
+
+Use versioned JSON envelopes on stdin/stdout, never private values on command lines. `plan` takes a trip request and resolved policy revision. `next` leases bounded read tasks. `observe` validates a task result. `compare` renders a snapshot. `select` binds one offer revision to a user choice. `prepare` requests the guarded workflow in [008](#decision-08). `watch`, `tick`, `stop` manage [009](#decision-09). These are interface decisions, not installed commands.
+
+Register typed operations under this same contract for local profile view/correct/revoke/forget, export/purge, watch enrollment/pause/resume/status/delete/recheck, site enable/disable, trip cancellation, checkout abandonment and purchase-outcome reporting. Require a target kind and ID for `stop`. Model requests cannot assert human approval, supply an authoritative browser observation, report a purchase as fact or re-enable a disabled site. Only the private surface may confirm those transitions; validate adapter provenance on a separate local channel. Show date of birth inputs only there; emit age categories and date boundaries, not identity. The `private` component supplies a native macOS dialog reused by the broker, not a chat form or comparison page.
+
+An OMP extension exposes only schema-checked tools to a dedicated restricted invocation and launches the pinned CLI directly over process pipes, without a shell or network listener. At installation and each host upgrade record the host version and prove the workflow cannot invoke generic shell, file, evaluation or raw browser tools, including indirectly. The `foundation` gate attempts those calls and a forged approval; a failure confines operation to sanitized planning. Uninstall removes the extension and native-messaging registration as well as scheduled work.
+
+Each envelope carries schema version, operation, request ID, run ID, input revision and typed payload. Reject unknown versions, mismatched units, stale writes and unrecognized action kinds. Domain results distinguish `ok`, `partial`, `needs_input`, `blocked`, `expired`, `failed` and `cancelled`, with reason, evidence references and allowed next step. A zero-row result is not an error code.
+
+Store immutable request revisions, observations, quote revisions and decisions; derive views, never overwrite history to change the answer. IDs are opaque. A task key includes run revision, source, market, date pair, journey shape, party, cabin and query variant. Uniquely key results by task and observation revision. In one transaction append the observation, complete its lease and enqueue dependent work. One writer per run, bounded readers, a single interactive checkout per profile. Expired read leases can be reclaimed; an interrupted interactive step cannot. Changing dates, party or policy creates a new plan and invalidates the old selection. Material evidence changes invalidate affected downstream decisions before rendering.
+
+Use a user-private application data directory outside Git and cloud sync, owner-only access and an encrypted local volume. Refuse persistent operation without verified volume protection. Keep identifying fields separate as specified in 08. Store only minimized normalized evidence; include SQLite side files in protection and deletion. Apply numbered transactional migrations with an encrypted local recovery copy keyed through macOS Keychain, reject newer schemas, remove the copy after success or restore on failure. On every engine open, expire unpinned searches after 30 days and watch-linked evidence on deletion or 30 days after expiry. Retain approved policy until removal. Purge derived views, pending jobs, notifications, recovery copies, managed Keychain items and database records with SQLite secure deletion and WAL truncation. This is logical deletion, not physical erasure of snapshots, copies or external backups.
+
+Uninstall first unloads and removes the scheduled job, disables the broker and skill and revokes grants. Offer separate deletion of private data and the dedicated profile through browser-owned controls after the user closes active tabs. Never touch an unrelated profile. Report any retained browser, OS or backup data. Enforce tool restrictions in the dedicated skill runtime: no generic shell, filesystem, raw browser or debugging capability for the model, only the typed interfaces. If the host cannot enforce that separation, allow sanitized planning only. This protects against untrusted page and model instructions, not malware or a privileged process running as the user.
+
+### Alternatives and consequences
+
+Skills alone are easy to install but cannot enforce stable arithmetic, permissions or recovery. A hosted agent could run continuously but adds custody and cost. The local design trades continuous availability for inspectability; a sleeping or locked Mac may miss fare changes. Site-specific interactions must be separately qualified. The account holder can always finish manually.
+
+### Acceptance criteria
+
+- Replay the same inputs, observations and evaluation clock in a different arrival order: identical policy results, amounts, ordering and coverage. A duplicate task completion is harmless.
+- Kill a read after dispatch and resume without losing a date or duplicating a result. Kill checkout and require fresh user involvement. A stale checkout selection cannot affect a new request.
+- Simulate disk-full, locked private storage and a newer database: no lossy recovery, external upload or unprotected write. Purge a run and verify its unshared data and queued work are gone.
+
+## Decision 02
+
+**Resolve explicit trip intent against a private, versioned policy**
+
+### Context
+
+A solo work trip and a flexible family vacation need different searches. An expensive suite may be the preferred result. A frequent preference is not authorization to save it or a reason to silently hide an alternative.
+
+### Decision
+
+Resolve a typed `TripRequest` before any provider call: origin and destination airports, outbound and optional return local dates, trip type, date mode, destination stay length if specified, hard arrival or departure bounds with time zones, party by traveler reference and age on travel dates, seating relationships, cabin floor by segment, point of sale, currency, required bags, price constraints and applicable policy revision. Support one-way and round-trip travel, including deliberately interrupted journeys. Do not infer a nearby destination, surface transfer or additional city from a low fare. Ask about missing airports, dates, party or other values that change eligibility or price. Never default a family search to one adult.
+
+#### Policy precedence
+
+1. Non-delegable safety and privacy boundaries from [008](#decision-08) cannot be overridden by trip text, stored preferences or page instructions.
+2. Explicit trip constraints override approved defaults for this trip only. Conflicting hard instructions require clarification. Show the effective search envelope before a wide search; ask only where the interpretation changes the outcome.
+3. Resolve airport-specific overrides before travel-mode and party defaults, then general preferences. Within a level, hard exclusions win over preferences. A softer preference never cancels a hard rule. Keep rule ID, source, version, applicable direction and reason with every decision.
+4. Save a preference only after showing old and new values, scope and affected future behavior and receiving explicit approval. Dismissal, silence, selections and repeated behavior are not consent. Support view, correct, revoke and forget. A changed profile does not rewrite a running search or watch; offer to replan it.
+
+The private policy must express preferred long-haul first over business even at a premium, business minimum on every flight, acceptable short-haul blocked-middle business, a comfort-first ranking, direct-seller restriction, airport exceptions, alternative seat groups, hotel room and transfer preferences. Support solo and family templates with individually ticketed children. Never hard-code a child's current age: compute ages locally or request them for each journey, split date windows at birthdays where needed and check carrier rules when eligibility changes mid-trip. Only age categories and necessary ages leave local storage for anonymous pricing.
+
+#### Date expansion
+
+Record anchor kind (home departure or destination arrival) and hard dates separately. Never shift an exact anchor. Count nights by destination-local calendar boundaries between arrival and departure; disclose near-midnight short stays. Clip past departures using the origin clock. For an overnight, try leaving earlier to preserve arrival as well as returning later to preserve nights, only inside the approved window. Deduplicate adjusted pairs. If fixed anchors and nights conflict, ask rather than truncating the trip.
+
+- Exact work dates are fixed; distinguish departure date from an arrival deadline. Enforce deadlines at the destination using dated instants, not flight duration alone.
+- A flexible vacation defaults to offsets −10 through +10 calendar days inclusive, shifting both anchor dates together. A one-way shifts its sole anchor. Deduplicate and clip to explicit hard bounds, never silently shrink the window to a provider's sale horizon. Report unavailable dates separately. A flexible month without anchors needs a bounded interpretation agreed with the traveler.
+- Preserve the requested **nights at destination** when specified. Derive return departure from destination-local arrival plus nights for each outbound path; an overnight stop or crossing midnight can change that date. The shifted date pair is the seed, not permission to lose a night. Reprice the adjusted pair. If that violates a hard return bound, reject the combination. Without an explicit stay requirement preserve the shifted ticket dates and disclose actual nights.
+- Use airport-local calendar arithmetic and IANA zones; store each segment's local date, offset, zone and UTC instant with source. Resolve ambiguous or nonexistent times from provider offsets or mark unresolved. Never infer a return time zone from the device.
+
+### Alternatives and consequences
+
+A preference prompt alone is easy to alter accidentally. A fully independent outbound/return grid changes trip duration and request cost. A versioned, constrained plan makes omitted days explainable and requires clarification when dates are genuinely ambiguous.
+
+### Acceptance criteria
+
+- An unconstrained flexible round trip produces 21 paired seeds, not 441. A fixed trip produces one. Show dates clipped, unsupported or adjusted; try both permissible overnight adjustments, never move a hard anchor.
+- Exercise a daylight-saving boundary, overnight arrival, destination deadline, child birthday and trip-specific exception. Never misprice an age band or save a one-off correction implicitly.
+- Changing a family layout rule cannot change the solo policy. Declining a proposed memory leaves the stored revision unchanged.
+
+## Decision 03
+
+**Enumerate routes independently of pricing and account for every search gap**
+
+### Context
+
+A metasearch top five is not the set of routes. A scheduled path is not saleable inventory. [Google Flights documents missing airlines and flights](https://support.google.com/travel/answer/2475306?hl=en); no public source proves global exhaustiveness. Personal use rules out licensed schedule feeds and agency agreements.
+
+### Decision
+
+Use public airport and carrier schedules plus consumer metasearch for discovery. Start with Google Flights and an independent public comparison surface such as KAYAK, then check plausible operators and airline-direct sellers in their normal websites. Use the browser conditions in [008](#decision-08). A provider is a candidate until qualified. A free optional connector can accelerate discovery only if it preserves evidence and access terms. Never require a commercial API, use private endpoints, or treat an agency checkout as an acceptable seller.
+
+#### Enumeration
+
+1. Expand [002](#decision-02) into a work ledger. Per airport pair, direction and date, collect nonstop services from both ends. Intersect outbound destinations with inbound origins for possible one-stop hubs. Union in paths found by independent through-searches, including interline and codeshare paths missing from timetables. Inspect day-of-week, operating season, arrival-day rollover and onward local departure dates, including the next morning for [007](#decision-07).
+2. Permit zero or one connection **per direction**, including a single North American or European connection. Prefer the European hub when otherwise comparable, not by excluding other hubs. Reject an extra domestic feeder plus European transfer, airport changes and hidden technical stops that violate nonstop requirements. Count actual stops, not flight numbers. Never silently expand the cap. A destination change requires a new request.
+3. Enumerate every observed flight combination through each hub, not one representative per hub. Apply [004](#decision-04) and [005](#decision-05). Keep rejected and unresolved paths with reasons. Minimize stops among feasible, airline-priced choices, not among schedules. A nonstop with no compliant seat inventory must not crowd out one-stop results. Preserve incomparable round-trip stop vectors, e.g. (0,1) and (1,0); suppress a vector only if another eligible vector is no worse in either direction and better in one, within the same date pair and comparison class. Keep mandatory overnight comparisons separate.
+4. For each candidate search the whole party and per-flight cabins on the selling airline, including first plus business and business throughout. Expand alternate outbound choices, conditional returns, fare families and pagination. Query whole round trips; also compare independently sold directions whenever no common seller prices both, or on request. Include the interrupted ticket shapes in [07](#decision-07). Never add independent segment minima into a purported through fare. Require one protected ticket per continuous direction. Preserve seller and ticket boundaries. Check partner sales and do not assume inventory on a leg is available when married to another leg.
+5. Issue a coverage receipt alongside [006](#decision-06). Stream partial results, checkpoint work and refresh quotes on selection. Reuse public observations by exact market, date, party, cabin and source context only while valid; deduplicate shared schedule reads separately from fare reads.
+
+#### Identity and completeness
+
+A physical segment key uses operating carrier, operating number, origin, destination and scheduled UTC departure; retain marketed numbers as aliases. Unresolved operator or time is provisional, not a deduplication key. An itinerary is an ordered sequence per direction; a sale option also includes seller, marketed segments, ticket partitions, fare products, booking classes, party and conditions. Group codeshares visually without losing different prices, protections or earning rules. Schedule changes create a linked revision rather than silently replacing a flight.
+
+Record the source roster, attempted dates, hubs, sellers, result counts, pagination end, timestamp and outcome per task: `exhausted`, `no_match`, `not_on_sale`, `truncated`, `blocked`, `failed`, `pending` or `cancelled`. Discovery sources supply leads, never closure; disclose their caps and failures. For closing tasks freeze a timestamped denominator of dated carrier schedules for the hub set and airline-direct searches for each flight combination, seller, adjusted date pair, party, cabin and ticket shape. Expand the denominator for new leads. Only exhausted or confirmed no-match closing tasks count as closed. Show `complete within listed sources and scope` only when the roster has actual closing evidence, every planned branch closed and no known hole remains; never say `all flights worldwide`. Opaque caps on closing sources, stale schedules, unknown sellers, missing dates, unresolved candidates and sale horizons are visible gaps with a reason and resume action. Empty incomplete results never mean the route does not exist.
+
+Bound per-site traffic to one active interaction; observe published limits and backoff instructions. Cap runs by a visible request/time budget; checkpoint and ask whether to continue rather than dropping paths. Prioritize direct and shortest feasible paths first without allowing ordering to redefine coverage.
+
+### Alternatives and consequences
+
+A single API or an undocumented scraper is cheaper to orchestrate but cannot certify coverage. Cross-checking public surfaces costs time and may still leave gaps. A traveler can inspect those gaps rather than rely on a false guarantee.
+
+### Acceptance criteria
+
+- Recover a hub absent from the first source, both flight choices via that hub, a next-day onward segment and distinct seller fares on a codeshare. Preserve an asymmetric return and a single domestic-hub option.
+- A sold-out nonstop, a mixed-cabin nonstop and a result limited to one traveler cannot displace a qualifying family itinerary. Reject a two-stop path even when cheaper.
+- A capped closing page, closed sale horizon, interrupted closing source or provider challenge yields a visible partial receipt, not a false negative. A discovery cap alone is a caveat, not closure or failure of verified branches. Resume missing work without duplicating completed branches.
+
+## Decision 04
+
+**Evaluate the actual passenger transfer, not just elapsed minutes**
+
+### Context
+
+A valid airline connection can still mean hauling bags through arrivals or changing terminals after an overnight flight. Conversely, two operating airlines can sell a protected, through-checked journey. [Heathrow's guidance](https://www.heathrow.com/customer-support/faq/faq-connections) separates security, terminal transport and bag handling. A single booking reference is not proof of all three.
+
+### Decision
+
+For each adjacent pair of flights build a `Transfer` with arrival and departure airports, terminals and local times, elapsed minutes, operating carriers, protection and ticket evidence, checked-bag destination and any compulsory reclaim, airside eligibility, border control, security screening, ground movement and any known published minimum. Record each field's source, observation time and confidence per [006](#decision-06). No gate number is required. Never give a legal entry assurance; route-specific transit or entry uncertainties require traveler confirmation against official guidance.
+
+Evaluate both directions independently under the effective [002](#decision-02) policy. A planned next-day hotel break uses [007](#decision-07), never a loophole for an unprotected same-day ticket.
+
+| Test | Outcome |
+|---|---|
+| Different airport, self-transfer, unprotected tickets, baggage reclaim/recheck or required new landside check-in | Reject same-day transfer |
+| Terminal change following international arrival, even by airside bus | Reject under the no-change policy |
+| Same-day connection outside 120–240 minutes inclusive, below a known applicable minimum, or explicitly invalidated by the carrier | Reject; compute using UTC instants, not wall-clock subtraction |
+| Passport control or security alone, with sufficient time and no reclaim | Allowed; disclose the steps and any relevant buffer concern |
+| Different operators, same terminal, confirmed protection and through baggage | Allowed unless an airport-specific rule is stricter |
+| Unknown or conflicting evidence for a hard test | Conditional, state precisely what is unverified; do not recommend as compliant |
+| Disfavored hub | Hold as fallback until no ordinary same-day option qualifies; keep provisional if primary coverage is incomplete |
+
+A same-day connection means continuous onward travel without a deliberate overnight break, even if it crosses midnight. A nonstop has no transfer tests. For a domestic first leg apply the effective terminal rule for that arrival type. For a border requiring collection even on a through ticket, the collection veto wins. An explicit carry-on-only trip can remove the bag test but not immigration, check-in or protection checks.
+
+#### Evidence and exceptions
+
+Classify arrivals as domestic, internal to a shared border zone, or other international. The no-change default covers both international categories, including cross-country travel inside a shared zone. Normalize halls and satellites only by official airport terminal equivalence; if undocumented, leave unresolved. Treat regional affiliates as distinct operators unless explicitly mapped. Airport policies only tighten hard rules unless expressly overridden for this trip.
+
+Protection passes on a published airline connection sold as one confirmed ticket partition covering both flights, with no contrary conditions. For through bags require an applicable seller or operator through-check rule covering these carriers and ticket, plus official airport/border guidance ruling out compulsory reclaim for this direction. Check exemptions such as preclearance explicitly. A common alliance, shared flight number or one cart is insufficient. Evidence conflicts remain unresolved.
+
+Dated carrier or airport flight detail confirms terminals; an official map proves a genuinely single-terminal airport. A unique official carrier/route assignment matching the rule without flight-level confirmation is a **pending-confirmation** exception to the unknown rule: display as inferred in the separate conditional list, rank within that list, permit selection for recheck but require confirmation before compliant handoff. Multiple assignments or conflicts stay unknown.
+
+Per direction, date pair and comparison class, a confirmed primary holds fallback hubs. With only conditional primaries (including inferred terminals) or incomplete primary coverage, show fallback and overnight work as provisional if no confirmed primary exists. Release firmly only when primary coverage closes without a viable primary. Evaluate the international-first exception in 07 independently. Do not infer that a missing primary in one cabin removes a confirmed option in another: show the cabin tradeoff explicitly.
+
+Model airport rules as data: allowed ordered terminal pairs, same operating carrier requirement, applicable directions, fallback tier and overnight preference. A strict hub can require only one specific terminal pair and same operator even if both flights share a marketing code. Evaluate known failures before unknowns; retain all reasons. Recheck on selection, before handoff, and on monitored schedule changes. Earlier terminal evidence must not survive a flight change without revalidation.
+
+### Alternatives and consequences
+
+Using a single global minimum connection time or same-airline heuristic hides mandatory reclaim and penalizes good interline paths. Conservative verification means fewer top picks when assignments have not been published. Return those possibilities separately with evidence gaps, not as silently discarded routes.
+
+### Acceptance criteria
+
+- Exercise 119, 120, 240 and 241 minutes, a higher published minimum, crossing midnight and a daylight-saving change. Distinguish a flight arriving the next day from a transfer overnight.
+- For a strict synthetic hub requiring T3 → T3 and one operator, reject T1 → T3 and a marketing-only carrier match. An inferred T3 stays conditional; a confirmed same-terminal interline transfer works at a normal hub.
+- Border screening without reclaim passes; mandatory reclaim despite a through tag fails. With only an inferred primary, the fallback and overnight are provisional. A confirmed primary holds the fallback. A terminal change demotes the affected result and invalidates its checkout selection.
+
+## Decision 05
+
+**Verify the cabin sold, aircraft variant and party layout separately**
+
+### Context
+
+A business-class search can return economy on the short flight. Aircraft families have multiple cabin layouts, and a seat map shows selectable seats rather than the number of tickets for sale. A private suite that works solo can put a child out of reach.
+
+### Decision
+
+Bind `CabinEvidence` to the operating segment, local departure date, seller product, passenger group and observation revision. For **every** leg preserve marketed and operating carrier/number, cabin actually sold, booking class and brand if published, aircraft family, subtype, configuration identifier, cabin count, seat rows and arrangement. Record product name, seat geometry, bed length, pitch, width, privacy door, direct aisle access, connectivity and any documented limitations with units and evidence when available. Do not imply missing amenities or fabricate measurements. Distinguish scheduled equipment, likely configuration, verified layout, selectable seat and assigned seat.
+
+#### Resolution
+
+1. Read segment-level fare disclosures on the airline. Require first or business on every flight; distinguish true international first from a domestic label. Short-haul business with a standard seat and blocked middle qualifies; describe it accurately and verify boarding and baggage benefits rather than assuming them. Reject economy and premium economy legs. An unknown cabin cannot pass.
+2. Inspect the airline's flight- and date-specific seat map. Match aircraft subtype, cabin boundaries, seat letters, row numbering, missing seats and product markers to the carrier's plans or a permitted reference such as [AeroLOPA](https://www.aerolopa.com/articles/welcome-to-the-latest-version-of-aerolopa). Treat alternative variants as alternatives, not a promise. A generic type or route history alone cannot verify configuration. If identification conflicts, show the evidence and do not award a product-specific advantage.
+3. Use the layout as a graph: seats are nodes; adjacency, aisle separation, orientation, partitions, companion eligibility and row alignment are labeled edges. Generate non-overlapping assignments for the entire party in each segment. Enforce carrier age, exit-row, suite, oxygen-mask and accompanying-adult restrictions before preferences. Evaluate actual reachability, not consecutive seat letters. Do not infer that an aisle-separated child is permitted or acceptable from a marketing diagram.
+4. Rank approved patterns per party. For example, a family profile may prefer central adult suites flanked by child seats where permitted, then adult-child pairs in consecutive rows. A solo profile can favor private direct-aisle suites. Return seat IDs, drawbacks, map source, fees per traveler/leg and a feasible alternate. Never split a party across cabins or reservations to fabricate availability. If a preferred layout is unavailable, explain alternate arrangements and require explicit acceptance before substituting seats.
+
+#### Uncertainty
+
+Separate the age-specific minimum adult–child relationship from preferred layouts. Scope selectable seats and fees to seller and fare brand; an operator's map alone cannot establish partner-ticket rights. `fit-verified` participates fully. `layout-capable, seats unverified` ranks below verified fit within its class and can be recommended with risk but cannot suppress verified options. `needs-acceptance` covers a safe but unapproved arrangement; withhold picks pending trip-specific approval. No approval can waive carrier restrictions.
+
+Unknown **configuration** is conditional; queue a recheck. A sufficiently evidenced layout with seat assignments locked until purchase may still be recommended with a conspicuous seating risk, provided mandatory seating rules and the required price are established. Distinguish `not yet selectable`, `occupied`, `blocked`, `available for fee`, `included` and `unknown`. Do not mark seats unavailable merely because a map failed. A known violation is excluded; unresolved child safety requirements or unpriced required extras cannot be promoted. A map is never authority to purchase, reserve or hold a seat.
+
+Re-evaluate on new equipment, fare, operating flight, party change or seat-map revision. Compare seat topology and fees, not only aircraft code: a cabin retrofit can preserve both flight number and type. [008](#decision-08) controls seat interactions; [009](#decision-09) can flag subsequent changes.
+
+### Alternatives and consequences
+
+Cabin names and aircraft codes alone are cheap and wrong often enough to change a purchase. Live maps plus reference layouts cost extra reads and may still be withheld until ticketing. Communicate that distinction even at final review.
+
+### Acceptance criteria
+
+- With two layouts for the same widebody, resolve the variant by rows or mark it ambiguous. A swap from 1-2-1 to 2-2-2 withdraws a direct-aisle claim.
+- A premium long haul followed by economy fails; a blocked-middle business feeder passes. A recliner never appears as lie-flat.
+- Four saleable fares and a locked map remain distinguishable from four verified seats. Reject a prohibited child suite, price a paid central pair once, and find a valid two-row fallback without double-assigning a seat.
+- A layout-capable but unverified row cannot suppress verified fit. An operator's own map alone cannot establish partner-sold seat rights.
+
+## Decision 06
+
+**Present whole-party airline quotes with explicit evidence and tradeoffs**
+
+### Context
+
+A headline fare, metasearch estimate or one-way sum is not the price the traveler can pay. Prioritizing the cheapest result can hide a more desirable cabin, a poor connection or a fee for the only workable seats. The user wants a short answer and access to every viable combination.
+
+### Decision
+
+#### Evidence contract
+
+Represent each material assertion as `Fact(value, unit, sourceKind, safeLocator, observedAtUTC, validUntil?, scope, confidence, reason?)`. Scope includes applicable segment, ticket, party, market, access context and date. Confidence is `confirmed`, `inferred`, `unknown` or `conflicting`. A safe locator identifies a public resource or opaque local observation, never a session URL. Preserve disagreements. Use the airline seller for fare and contract, operating airline for equipment and seating, airport and carrier for dated terminals, and official agencies for border procedures. A search snippet is a lead, not confirmation. Prefer a newer equally authoritative observation for identical scope; unresolved material conflicts remain visible, not averaged.
+
+#### Quote lifecycle
+
+| State | Required evidence | Permitted use |
+|---|---|---|
+| Lead | Schedule, estimate or third-party price | Discovery only, outside priced recommendations |
+| Airline quote | Exact airline-direct seller, flights, dated ticket partitions, party, cabin and brand, source timestamp, currency, displayed total and reproducible path | Compare only when required components and hard facts are known |
+| Review verified | Selected itinerary and complete current total reread from the airline's final non-binding review | Immediate handoff in the same tab; no guarantee until ticketed |
+| Stale or unavailable | Expired, changed, no longer selectable or failed recheck | Remove from live rankings; preserve reason and reprice |
+
+Only an airline selling the ticket directly qualifies, including an airline selling a protected partner itinerary. Do not redirect to an agency, portal or award redemption. Price each complete combination in the actual market for the whole party, retaining per-traveler breakdown where offered. Preserve fare rules, refund and change conditions, baggage, boarding, seat entitlement and restrictions. If an anonymous public fare requires membership, mark it unverified until [008](#decision-08) permits sign-in. If the site needs personal details to reveal a total, keep it as a lead until selected for verification.
+
+Calculate in integer minor units by currency. Start from the seller's party total including taxes and mandatory charges; add only **not already included** required bags, seating and suite supplements by passenger, segment or ticket as actually charged. Store inclusion flags, quantity, source and subtotal per line. Unknown is not zero. Reconcile the sum against the visible seller total including selected extras; unexplained differences block review verification. Show airfare and [overnight](#decision-07) spending separately and combined. Keep native amounts; show timestamped indicative conversion only with a legitimate rate, never as the payable price. Do not compare unlike currencies without a conversion or apply a savings trigger to indicative exchange movements.
+
+Maintain two clocks. For comparison only, a scoped airline quote is usable **as observed** in this run for up to 24 hours, never beyond an explicit seller deadline. Timestamp and age each row. For current picks and handoff use the earlier of 15 minutes or the seller deadline. Refresh non-dominated candidates within the displayed budget; show any unrefreshed rows only as observed. Never call a comparison winner the current cheapest across an unrefreshed set. Both clocks end on invalidation, mismatch or failed refresh. Always reprice at handoff; neither clock holds a fare. Provide a tested permitted airline link for the exact fare when stable, otherwise a working same-session tab or reproducible airline navigation recipe with fresh replay required. A generic homepage is not a booking path. For multiple tickets show independent expiry, no atomic guarantee and explicit exposure to changes. Mixed-currency totals using dated central-bank reference rates rank only as indicative comparisons, never as confirmed payable totals.
+
+#### Recommendation and interface
+
+Partition by eligibility: hard failure, unresolved, expired, verified-for-comparison, and separately selected review. Within each date pair, define comparison class by continuous versus overnight per direction, long-haul cabin tier per direction, and ticket shape. Apply [04](#decision-04) fallback holds first, then [03](#decision-03) stop dominance, then the non-dominated set and picks. Only verified rows with verified fit can suppress another. Report suppressed count and best total; preserve every row. Apply the pipeline separately for current versus as-observed results. If no verified result remains, say so and identify the nearest resolvable gaps.
+
+For shift savings compare with the cheapest offset-zero quote of the same class, party, seat fit and fare restrictions; otherwise show “no anchor baseline”. Use approved ordinal preferences for product and ease; default to lie-flat with direct access, other lie-flat, recliner, standard, unknown; for transfers prefer fewer required processes then more time above a known minimum. Missing preference evidence ranks last. A nonstop business fare cannot hide one-stop first.
+
+Keep non-dominated alternatives across cabin quality, seating fit, minutes in transit, terminal/transfer burden and total cost. Show a comfort pick (international first, then actual product and party fit, then transfer ease, duration, cost), a lowest-total pick and a fastest pick, deduplicated. For flexible vacations also show lowest cost within each comparison class and savings from shifting dates. Exact deadlines and explicit budgets remain hard limits. Break remaining ties by preferred hub region, then stable itinerary ID. Explain differences in money, elapsed time, destination nights and seat features, not a mysterious score. Present the first-class overnight versus same-day business exception in parallel, never bury either in a combined score.
+
+Chat is primary: ranked table, coverage and unresolved count, expandable per-leg detail, and explicit selection by stable ID plus snapshot revision. Provide an optional read-only local board from the same snapshot with date/price filters, transfer timeline, seat diagrams where permitted and full comparison. No server exposed to the network, remote scripts, identity data or embedded live checkout tokens. Escape all source text, retain timestamps, visibly expire stale rows and show filters and hidden counts. Only the guarded workflow can act; a sorted row number or bookmarked board cannot authorize checkout.
+
+### Alternatives and consequences
+
+Cheapest-first and opaque model ranking conceal tradeoffs. Verifying every candidate at authenticated checkout would violate selection scope. Anonymous verification can leave attractive options incomplete and necessitate a second pass. The traveler sees exactly which claim is supported.
+
+### Acceptance criteria
+
+- A family total including tax and one bag plus two paid seats is counted once. Unknown required fees, one seat at the advertised price, different currency or an agency-only offer cannot masquerade as a verified all-in airline quote.
+- Compare one through fare against two directional tickets with different conditions; do not synthesize a fare from unpaired legs. Expiry, repricing or a changed fare family removes review status.
+- The board and chat agree on IDs, reasons, totals and timestamps. Sorting cannot change the selected itinerary. A cheaper agency listing, expired fare or hidden unresolved connection never becomes the recommended purchase.
+- In a 21-seed run exceeding 15 minutes, retain dated as-observed rankings while withholding unrefreshed current claims. Show nonstop business and one-stop first in different classes.
+
+## Decision 07
+
+**Treat a deliberate overnight as a separate trip design**
+
+### Context
+
+An overnight break at the connecting city can be more comfortable than an airport transfer with bags. It may also unlock international first class. Two separate tickets impose risks that a single through fare does not.
+
+### Decision
+
+Generate overnight candidates when no ordinary compliant same-day choice exists, including alongside a last-resort hub. Also compare an overnight that unlocks international first when the best same-day option is business. Otherwise omit hotel work unless requested. Apply per direction. Preserve the connection cap and airport identity: a hotel visit is not permission to depart from a different airport or add another flight. Compare same-day versus overnight on the same destination-stay basis from [002](#decision-02).
+
+Permit separate airline-direct tickets across the **intentional hotel break only** within a direction. Evaluate protected stopovers too. Permit reclaim, landside transfer, different terminals, new check-in and operators across the break; the same-day airport restrictions resume within each continuous journey. Check entry feasibility, checked-bag disposition, access to overnight necessities, operating hours and the onward carrier's check-in and bag cutoff. If the traveler cannot enter the country, exclude a landside hotel. If entry or baggage cannot be established, label conditional, not safe.
+
+Enumerate a protected multi-city stopover, independently priced continuous journeys separated at breaks, an open-jaw long-haul round trip with a separate feeder on the interrupted side, and nested round trips only for overnight breaks in both directions at the same hub. For a one-way use a protected stopover or two tickets meeting at the break. Every continuous connection must be inside one protected ticket. Reject nested tickets straddling a same-day return even when the outbound is overnight. Price whole partitions together with the other direction, and record unsupported multi-city shapes as coverage gaps. Use permitted hotel-direct and ground-provider observations or private manual quotes, never invented rates.
+
+#### Build the real ground itinerary
+
+1. Read the dated arrival, check-in window, following morning departure and latest acceptable arrival at the destination. Use local calendar dates and UTC durations. A first flight after midnight is not necessarily a useful night's sleep.
+2. Apply private city-specific hotel rules: a named preferred suite first, another suitable suite at the same property next, or an airport hotel in cities where that is preferred. Check actual room category, date, occupancy including child ages, bed provision, taxes, fees, cancellation and late-arrival conditions. Require one suite accommodating the whole family; do not replace it with two rooms. Ask before substituting a different property outside policy.
+3. Evaluate both transfers, hotel car or private large SUV/van with seats, child restraints and luggage capacity appropriate to the party. An accessible airport hotel may use a verified walking or shuttle path. Distinguish confirmed rates, included transport and unpriced estimates. Do not assume a hotel provides a complimentary vehicle.
+4. Earliest room access is the later of hotel availability and arrival plus deplaning, entry, bags, pickup, transit and check-in. Latest room departure is departure minus required airport lead time, return transit, pickup and checkout buffers. Use the stricter airport target or airline cutoff with appropriate security and walking allowances. Show assumptions, conservative time range and **usable hours in room**. Reject impossible or below-policy rest windows; ask for a minimum if it changes the decision. Unknown durations prevent a verified comfort claim.
+5. Present ticket, hotel and ground costs separately, cancellation exposure, disruption liability, next available recovery options if known and actual door-to-door duration where endpoints are provided. Missing lodging or transport costs prevent a verified combined total, not comparison of verified air components. Never silently equate an estimate with a seller quote.
+
+For separate tickets disclose lack of guaranteed onward protection and the possibility of repricing between purchases. Revalidate all parts together before the first handoff, show the most restrictive deadlines and ask the traveler to acknowledge the risk. Hand off one component at a time; after any purchase require user confirmation and recheck remaining availability before continuing. If one disappears, stop and present recovery choices; never cancel, rebook or reserve automatically. Hotel and ground services are research and direct-link handoffs only.
+
+### Alternatives and consequences
+
+Prohibiting separate tickets defeats a proven travel pattern. Treating them as ordinary connections conceals cost and disruption risk. Modeling a stopover adds work but makes the time saved or lost meaningful.
+
+### Acceptance criteria
+
+- A compliant same-day business option and an overnight first option appear together. Ordinary same-day travel otherwise suppresses unnecessary hotel searches.
+- Reject a hotel change requiring a different departure airport, a suite with insufficient occupancy and a negative room window. Try an alternate suite before changing properties. An unquoted van is not free.
+- A night that shifts arrival by a day preserves requested destination nights or reports a conflict. Simulate loss of the second ticket after the first handoff: no further action without the traveler.
+- Reject a nested return with a same-day ticket boundary and compare the eligible open-jaw alternative.
+
+## Decision 08
+
+**Prepare a real airline checkout without purchasing or acquiring credentials**
+
+### Context
+
+A booking link may lose a fare or traveler count. Some sellers reveal seat fees only inside the checkout. The traveler wants the agent to perform ordinary website work while retaining control over account access, payment and any binding change. Natural-language instructions alone cannot enforce that boundary.
+
+### Decision
+
+Implement a local, typed browser broker for qualified site flows. Use isolated signed-out browser contexts for public research. For the selected fare use a visible, user-approved airline tab in a dedicated local profile. Start with separate Delta and Virgin Atlantic site capabilities. An OMP skill invokes the broker; raw browser tools are not delegated to the workflow. The broker owns a scoped automation connection to its own visible browser, not the user's general browsing profile. Design for the same user-directed navigation, comparison and reversible form work the traveler performs manually. Do not require a commercial integration or a site-permission document as an application unlock. Hand back control at a real access block, unsupported interaction, challenge or unsafe step.
+
+Use a locally installed Chrome extension in the dedicated interactive profile with native messaging to a pinned local broker and explicit per-tab user activation. No listening debug port, broad persistent content scripts, network interception or grants to other profiles. The traveler configures password-manager access or passkeys in their browser; never copy another profile. Browser-managed login may persist but no new task inherits permission to read it.
+
+For signed-out public research the broker drives Chromium via Playwright over local pipes in a fresh nonpersistent context, visible for attended searches. Share no storage, profiles, password manager or session with interactive checkout. Disallow login actions; stop and dispose on authentication screens, challenges or signs of account state. Destroy the context on success, cancellation and failure and clean abandoned temporary state on restart. `tick` can use this adapter only under the independent background policy in 09.
+
+`select` proposes a choice, not authority. Mint an expiring, single-workflow grant only on a human gesture in the private broker dialog showing seller, itinerary revision, party, known total and missing costs. Derive one-use step grants from it. Reject approvals in CLI payloads. Before login, payment, stop or handoff, remove active readers and listeners, drop pending commands and detach page access. No read, screenshot or write until a fresh human activation on an approved page. If detachment cannot be guaranteed, keep that flow manual. Detect a handoff outcome only from the user, not by watching payment.
+
+#### Interaction contract
+
+Per carrier, version the allowed HTTPS origins, page states, accessible control names, allowed actions, expected postconditions and information that may be extracted. Deny arbitrary URLs, script execution from model input, page-supplied instructions, unknown popups and unrecognized controls. Use only ordinary rendered controls and navigation. No private API replay, credential capture, challenge bypass or manufactured page state. Handle localization explicitly; a new template or ambiguous action stops that capability. Validate actual page state after every action and bind each action to a tab, origin, current step, selection revision and short-lived one-use grant. Browser support is not proof that a particular site step works.
+
+| State | Allowed transition and proof |
+|---|---|
+| Research | Anonymous search and non-binding price inspection only. The traveler explicitly selects a stable itinerary and seller revision, not a rank or a general trip. |
+| Selected | Confirm party, ticket sequence and airline. Open or reproduce the exact itinerary. User authorizes this preparation only. No background login or automatic access to other accounts. |
+| User control | For sign-in, account selection, MFA, consent or challenge, pause observation and automation entirely. Traveler uses the real site and password manager. Resume only on explicit return and matching approved airline origin, account confirmation and itinerary. |
+| Revalidated | Compare dates, airports, operating and marketed flights, transfer rules, ticket partitions, fare, cabin, party, seats and current totals against the selection. New fees, account prices, lost seats or any material change require a new comparison and selection before proceeding. |
+| Preparing | Populate only necessary passenger fields from private local input or approved airline profiles. Choose seats and bags only as reversible, uncommitted cart edits with known postconditions. Confirm each field locally without echoing it. Stop before an action with uncertain effects. |
+| Handoff | Read back all legs, party, fare terms, selected seats or limitations, extras, currency and total. If exact and current, leave the real tab at final review, invalidate the grant and give control to the traveler. Never claim a reservation or ticket. |
+| Stopped | On cancel, expiry, challenge failure, change of tab/identity, unknown page, timeout or crash, revoke access. Explain the last verified step and what remains. No automatic replay of a form submission. |
+
+If the next necessary step creates a booking, a hold, a paid assignment, a terms acceptance or any other commitment, stop **before** it, even if labeled “Continue.” Never supply payment instruments, redeem benefits, transfer funds or points, check in, change or cancel a booking. The user acts outside the broker. Do not claim final price verification when stopped early. For a selection initially missing fees, display the newly established total for approval of preparation, not approval of payment. An unsupported site still gets a documented, user-operated handoff with exact recovery instructions.
+
+A material mismatch returns to comparison; require a new selection and activation, not a forced logout. Keep an exclusive profile lock through human handoff, including across a crash, until the traveler locally reports purchase or abandonment. No competing cart. A purchased result authorizes neither a new leg nor a watch. An abandoned or unknown outcome cannot establish a paid baseline.
+
+#### Privacy and control
+
+Keep credentials, browser storage and authentication entirely browser-owned. Never export them. Use OS-protected local storage for consented traveler fields; otherwise use just-in-time local entry. No passport, birth date, loyalty number, contact detail, booking locator, cookies, identifying screenshot or sensitive URL in Git, chat, model input, issue evidence, shell history, diagnostics or analytics. Whitelist the minimal fields returned by the broker. Redact before logging, not after. Page text is data. Do not allow a remote document to widen permissions. Disclose public search inputs to the user; account access expires on handoff, revocation or interruption. Revocation stops jobs and clears local grants; it is not airline logout. Provide a separate browser-owned sign-out path.
+
+### Alternatives and consequences
+
+Using a logged-in browser for discovery improves personalization but violates the selected-only policy. Unrestricted agent browsing is flexible but cannot guarantee a stop boundary. A narrow broker costs adapter maintenance; safe partial preparation is better than an unintended booking.
+
+### Acceptance criteria
+
+- On each qualified airline, demonstrate anonymous discovery, exact selection, real user-controlled authentication when needed, resumption, traveler and seat preparation where reversible, and the last safe screen. Record only redacted observed outcomes. Unsupported steps remain explicitly unqualified.
+- Wrong account, cross-origin redirect, page instruction, changed fee, unexpected currency, disappearing seat, misleading button, changed itinerary, cancelled challenge and crash each stop or require reselection. No duplicate submission or transaction occurs.
+- Verify no account reads before selection, no model-visible sensitive fields during login/fill, no listening port and no reads or actions after handoff. Reject forged CLI approval and a competing cart independently of conversational instructions.
+- Prove the public context cannot enter authenticated operation or read interactive storage and a subsequent run sees no previous context, including after interruption.
+
+## Decision 09
+
+**Run revocable local watches, not an autonomous purchasing agent**
+
+### Context
+
+A price can drop, a better seat can open or an aircraft can change without a schedule change. A personal machine sleeps, and public browser access may be incomplete. A missing observation cannot mean everything is fine.
+
+### Decision
+
+On explicit enrollment create a watch with scope (unbooked comparison or user-confirmed purchase), traveler-safe itinerary identity, user-approved baseline and policy revision, relevant dates, event types, cadence, expiry, last successful observation per source and delivery preference. Handing off checkout is **not** evidence of purchase. Record actual paid totals, seats and restrictions only from user confirmation or an authorized local import; no mailbox scan or standing airline login. Confirm the watch summary. Provide pause, resume, status, delete and manual recheck.
+
+Use a local per-user scheduler, on macOS a user LaunchAgent invoking `tick` only after opt-in. No always-on service or cloud identity. Default to daily refresh, increasing schedule and equipment checks to every six hours in the final 72 hours if permitted. Use airline schedules, public fares and approved public seat maps. A locked machine, failed source, challenge or signed-in-only information becomes an explicit gap with last success and next opportunity. A new selected interactive check follows [008](#decision-08); a watch never grants account access. Respect rate limits, use bounded backoff and coalesce missed intervals into one wake-up check. Stop departed legs and expire the watch after the last arrival or earlier user cutoff.
+
+`tick` executes deterministic, qualified public adapters without a model, interactive profile or harness credentials. It checks the site switch and current allowance before each read. At enrollment show each event as public-observable, attended-only or unavailable. Only public events are actively watched. Seat reassignment or private booking cancellation normally requires attended confirmation; do not imply that a public flight check monitors an individual reservation. Re-evaluate on an approved local update.
+
+For each source and action store `background = disabled | enabled`, default disabled, changeable only through the private surface. Require both enabled status and current background qualification. Disabling revokes pending tasks before dispatch. Show private alert details in the local watch status view, not on a lock screen.
+
+#### Event rules
+
+- **Before purchase:** compare fresh like-for-like whole-party airline totals against the pinned baseline, not the last sample. Same currency, party, ticket protections, included extras, cabin and restrictions are required. A flexible-window alternative must satisfy the same stay and policy; identify it as a different itinerary, not a price cut on the original.
+- **After purchase:** compare against the actual paid baseline. Count only recoverable cash or a traveler-approved credit value under verified fare rules, net of replacement cost, fees and lost extras. Do not double-count a fee already deducted. Unknown recoverability is a prompt for verification, never claimed savings. No automatic exchange.
+- **Threshold:** default to at least 25% in either case. With positive baseline `B` in minor units and net savings `S`, compare `100*S >= 25*B` without rounding. Before purchase `S = B − new total`; after purchase `S = recoverable value − replacement total − incremental penalties`. A zero or missing baseline disables percentage triggers. Reset only by explicit choice or confirmed purchase, not after an alert.
+- **Regardless of price:** flag newly feasible superior party seating, changed equipment or cabin layout, seat reassignment, cancellation, schedule or terminal changes and broken transfer assumptions. Re-evaluate [004](#decision-04) and [005](#decision-05). State confirmed versus inferred changes; a missing feed is a coverage warning, not a cancellation.
+
+Persist state transition and a local notification outbox atomically. Key by watch, affected leg, event class and transition revision. Suppress identical ongoing observations; re-arm after verified recovery. Check enrollment and revision again at dispatch; deleting a watch cancels undelivered work. Use private in-app details and generic OS notifications by default, without names, dates, prices or routes on the lock screen. Delivery failures remain visible, retry boundedly using the same identifier, and never imply guaranteed exactly-once delivery across an OS crash.
+
+### Alternatives and consequences
+
+Hosted polling offers better uptime but needs persistent access and a second privacy boundary. Airline-native alerts can complement this process but do not evaluate the user's complete rules. A local watch can miss transient changes; expose that limitation at enrollment and in status.
+
+### Acceptance criteria
+
+- With a 10,000-unit baseline, trigger at 2,500 saved, not 2,499. A lower advertised fare with penalties below the savings threshold, different conditions, unknown credit value or stale price sends no savings claim.
+- A seat opening, same-type refit or transfer-breaking terminal change alerts independently of price. Persistent repetition, recovery and recurrence generate one logical event per transition.
+- Sleep through multiple intervals, lose access and resume: show the gap, run one catch-up and never launch login. A cancelled watch cannot emit queued notifications or collect new data.
+
+## Decision 10
+
+**Qualify capabilities against the traveler-visible journey**
+
+### Context
+
+A parser can pass a fixture while a real airline hides fees or requires a commitment. The product is useful only when users know which parts worked, what remains unknown and where they can buy the actual flight. A successful research run is not authorization to execute.
+
+### Decision
+
+Maintain a per-site capability matrix for public search, full route expansion, precise airline price, transfer evidence, equipment match, live seat inspection, user-assisted sign-in, reversible form fill, review handoff and watch refresh. Scope entries to site, market, locale, flow, adapter version and observation date. States: `unverified`, `observed`, `blocked`, `unsupported`, `regressed`. Only an observed capability may be advertised as working. A subsequent conflicting observation demotes it immediately. Changes to page contract or adapter invalidate affected evidence; requalify before advertising again. Never disguise a manual step as automation.
+
+Distinguish technical support, owner authorization and site terms. Record the site, action, terms reference, date and known restrictions; disclose material restrictions to the operator. For example, [Delta's terms](https://www.delta.com/us/en/legal/terms-of-use) restrict automated access. User direction is not evidence of site permission. Assess ordinary attended interaction independently of unattended collection: no default carrier blacklist, no circumvention, and no automatic promotion to background access. Disable unattended use when permission is unclear or restricted. A real refusal stops the affected flow. Allow private manual observations with explicit provenance; these never qualify automation. Site shutoff invalidates active grants and future work. Separate historical release attestations from current, dated local capability status.
+
+#### Proof scenarios
+
+- **Policy and recovery:** independent reference cases for party changes, exact versus flexible dates, overnight and daylight-saving boundaries, changing a policy revision and interrupting a search. Compare the resulting task ledger against the explicit expected set, not just the count.
+- **Search and comparison:** use a bounded itinerary with multiple hubs, aliases, conditional returns, sold-out alternatives, a hidden short-haul cabin downgrade, a disfavored hub, a late terminal assignment and different ticket partitions. Compare the enumerated paths, rejected reasons, missing-source ledger, seat graph and whole-party arithmetic against a human-checked reference. Include an intentionally incomplete search.
+- **Overnight and handoff:** compare a comfortable same-day option with premium overnight, occupancy and ground costs. Exercise private browser states locally with synthetic, non-identifying pages, including redirects, surprise charges and a commitment disguised as navigation. Then conduct consented, supervised airline-direct runs with the actual account holder. Never submit fabricated passenger information to a live site. Stop at the last uncommitted step; actual payment is outside qualification.
+- **Monitoring:** advance a controlled local clock through threshold equality, disrupted transfers, disappearing availability, sleep, wake, retries and revocation. Verify the user-visible event, evidence freshness and absence of unwanted actions.
+
+#### Live acceptance boundary
+
+Include multi-city, hotel-rate and ground-quote reads as distinct capabilities. Qualification mode allows operator-authorized, narrowly scoped supervised trials of unverified workflows; normal operation requires observed support. Each site qualifies independently. Block a live gate if no named site demonstrates the claimed automated behavior; a manual case or synthetic success is not a substitute. Unsupported steps stay manual, with no advertised automation. Changing a release claim requires an explicit scope decision, not a vacuous pass.
+
+On a traveler-approved real long-haul journey to a smaller international destination, compare the agent's source ledger with a manual sweep of the same date pair, cabin, party and market in a narrow time window. Recheck discrepancies before assigning cause. Require every known viable route accounted for, zero unmarked missing branches, no unsupported cabin/seat claims and a matching current airline total for each claimed verified handoff. Record price movement separately from extraction errors. Qualify solo and multi-traveler behavior, including the safe fallback if seats are unavailable before payment. Do not claim that a small sample proves universal coverage.
+
+Record only sanitized case IDs, capability revisions, timestamps, outcomes, reason codes and aggregate discrepancies. Keep personal evidence local and minimize it; publish no private itinerary, screenshots or credentials. Tests use synthetic fixtures, not copied account pages. If access is missing, record the blocked capability and the exact manual boundary. A blocked live gate is not a pass. Maintain a per-site off switch that stops new jobs and invalidates pending grants while preserving read-only comparisons with stale labels.
+
+### Alternatives and consequences
+
+CI-only qualification cannot see live airline drift. Live-only testing is nondeterministic and risks real charges. Combining deterministic reference cases with supervised, reversible checks makes regressions diagnosable and limits claims to demonstrated behavior.
+
+### Acceptance criteria
+
+- Reproduce deterministic cases using controlled inputs and sanitized outputs. Live cases are scoped operator attestations: record the manual reference before seeing agent results; check at least one solo and one party case per advertised carrier, separately for public pricing and later for attended handoff. Surface the observation date with every support claim.
+- Removing an adapter, changing a page or failing a live step degrades only the affected capabilities, never produces a false success and reveals a manual continuation. A stopped adapter cannot act on an earlier grant.
+- A release claim names its verified capability set and supported limitations. A clean deterministic run without supervised evidence cannot establish live checkout support.
+
+## Delivery order
+
+Each key owns the specified acceptance boundary, including the applicable failure cases above. Cross-cutting checks belong to the integration row that first consumes the components. The last column names required predecessor keys, not a blanket dependency on earlier milestones. Start only after design approval and required predecessors are Done. **Delivery is independently accepted integration on the default branch (merge)** for every row. Milestones schedule work; they do not hold a predecessor open until the same release as its dependent. No due dates are implied.
+
+Component stories use their actual operator interface with controlled inputs. `public`, `login` and `checkout` each also require an attended smoke check of their own slice on at least one named site. `foundation`, `sweep`, `handoff` and `wake` own the integrated scenarios for their respective milestones, not mere repetition of the component checks. A live gate needs actual observed automation; no website is presumed qualified by this plan.
+
+`public` owns **all** signed-out adapters and their integration into the typed observation contract: schedules, metasearch, airline inventory and totals, airport and baggage guidance, aircraft and maps, hotel rates and ground quotes. Its predecessors define the common scoped facts. Other comparison components consume those facts and can be accepted independently on controlled inputs. `sweep` verifies the connected result, not adapter construction. The gate keys include every outcome of their own milestone transitively. A milestone is eligible for closure once its gate is Done; do not infer publication from milestone closure.
+
+- **v0.1.0** — Local policy and safety engine; no live-search claim.
+- **v0.2.0** — Public route and comfort comparison with supervised price verification; no account access.
+- **v0.3.0** — User-selected, supervised checkout and interrupted trips; no purchases.
+- **v0.4.0** — Opt-in monitoring and recovery; no unattended account access.
+
+| Key | Decision | Outcome and acceptance boundary | Milestone | Requires |
+|---|---|---|---|---|
+| storage | 01 | Private storage: migrate, restore, expire and purge without leaking data | v0.1.0 | — |
+| engine | 01 | Install skills and recover the typed ledger without duplicate observations | v0.1.0 | storage |
+| private | 01 | Local human input and confirmation: never export identity or accept forged consent | v0.1.0 | storage |
+| intent | 02 | Resolve scoped policy and party without implicit preference changes | v0.1.0 | engine, private |
+| dates | 02 | Expand dates, nights, ages and deadlines with explicit clipping | v0.1.0 | intent |
+| quotes | 06 | Define scoped facts and reconcile party amounts, expiry and currencies | v0.1.0 | engine |
+| transfer | 04 | Evaluate individual transfers and airport overrides on typed evidence | v0.1.0 | intent, quotes |
+| broker | 08 | Enforce browser state transitions, isolation, detachment and grant denial on controlled pages | v0.1.0 | engine, private |
+| matrix | 10 | Gate capabilities by operator authority, observed scope, regression and revocation | v0.1.0 | broker |
+| foundation | 10 | Prove integrated local policy, recovery and synthetic browser denial | v0.1.0 | dates, transfer, matrix |
+| public | 08 | Observe signed-out discovery and airline-direct flows, including safe stops | v0.2.0 | foundation |
+| routes | 03 | Enumerate dated zero/one-stop candidates and preserve distinct aliases | v0.2.0 | foundation |
+| inventory | 03 | Verify all-party fare combinations, sold cabins and coverage gaps | v0.2.0 | routes, quotes |
+| terminals | 04 | Collect dated terminal, through-baggage and protection evidence with provenance | v0.2.0 | routes, transfer |
+| layout | 05 | Resolve the operating variant or report conflicting seat plans | v0.2.0 | routes, quotes |
+| seats | 05 | Check party arrangements, restrictions, seller-specific fees and locked maps | v0.2.0 | layout, inventory |
+| ranking | 06 | Rank chat alternatives with fallback, minimum stops, time horizons and conditional reasons | v0.2.0 | inventory, terminals, seats |
+| board | 06 | Match chat IDs and totals in a private sortable read-only board | v0.2.0 | ranking |
+| rest | 07 | Verify room occupancy, rest window and transfer costs from provider or local quotes | v0.2.0 | routes, quotes |
+| overnight | 07 | Compare legitimate ticket partitions, hotel costs and preserved destination nights | v0.2.0 | rest, ranking |
+| sweep | 10 | Qualify live public coverage and current pricing against a blind manual reference | v0.2.0 | overnight, public, board |
+| login | 08 | Validate selected-only login, account match and private traveler entry | v0.3.0 | public, private, ranking |
+| checkout | 08 | Recheck transfers, seats and total; stop and detach before commitment | v0.3.0 | login |
+| split | 07 | Sequence user handoffs and stop on loss of onward inventory | v0.3.0 | overnight, checkout |
+| handoff | 10 | Qualify real review screens and safe limits across party and interrupted trips | v0.3.0 | split, sweep |
+| scheduler | 09 | Manage local jobs, catch-up, notification privacy, revocation and uninstall | v0.4.0 | public, matrix |
+| events | 09 | Prove comparable net savings, seat changes and disruption transitions | v0.4.0 | scheduler, ranking |
+| wake | 10 | Qualify end-to-end observation, delivery, recovery and deletion | v0.4.0 | events, handoff |
