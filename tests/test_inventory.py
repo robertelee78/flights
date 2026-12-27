@@ -220,6 +220,32 @@ class InventoryTests(unittest.TestCase):
             self.assertEqual(after['sales'], before['sales'])
             self.assertEqual(after['resume'], [])
 
+    def test_conditional_return_uses_physical_identity_across_independent_alias_rosters(self):
+        for shape, sellers in [('round_trip', ['XX']), ('directional', ['XX', 'YY'])]:
+            for adjusted, base_only in [(False, True), (True, True), (False, False), (True, False)]:
+                value = scope()
+                other = graph()
+                day = '2028-05-13' if adjusted else '2028-05-12'
+                other['return_date'] = day
+                flight = other['segments'][6]
+                if adjusted:
+                    flight = dict(flight, id='70', date=day, departure=day+'T13:00+02:00', arrival=day+'T18:00-04:00')
+                    other['segments'].append(flight)
+                    value['graph']['segments'].append(deepcopy(flight))
+                value['return_choices'] = [dict(outbound=['2','3'], graph=other)]
+                receipt = complete(value)
+                filtered = dict(receipt, branches=[b for b in receipt['branches'] if b['date_pair'][-1] == day])
+                target = select_branch(filtered, shape=shape, sellers=sellers)
+                offer = offer_for(value, receipt, target)
+                attach(value, target, offer)
+                original = evaluate(value)
+                changed = value['graph'] if base_only else other
+                changed['segments'].append(dict(flight, id='15', marketed=['ZZ700']))
+                current = evaluate(value)
+                self.assertEqual(current['sales'], original['sales'])
+                self.assertEqual(current['coverage']['denominator_id'], original['coverage']['denominator_id'])
+                self.assertTrue(current['coverage']['complete'])
+
     def test_sale_identity_preserves_marketing_brand_booking_and_boundaries(self):
         value = scope()
         receipt = evaluate(value)

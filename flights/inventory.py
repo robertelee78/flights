@@ -160,7 +160,13 @@ def _scope(payload):
         # Segment labels are local immutable references, including across adjusted pairs.
         for ref, seg in other_index.items():
             if ref in segments:
-                _require(_physical(segments[ref]) == _physical(seg) and segments[ref]['date'] == seg['date'])
+                retained = segments[ref]
+                _require(_physical(retained) == _physical(seg) and retained['date'] == seg['date'])
+                known = {o['id']: o for o in retained['observations']}
+                for observation in seg['observations']:
+                    _require(known.setdefault(observation['id'], observation) == observation)
+                retained['observations'] = [known[key] for key in sorted(known)]
+                retained['marketed'] = sorted(set(retained['marketed']).union(seg['marketed']))
             else:
                 segments[ref] = seg
         rows = []
@@ -284,7 +290,9 @@ def _sale(offer, branch, segments, routes, payload, obs):
     result = evaluate_quote(quote, now=payload['now'])
     expected = {d: routes[r]['segments'] if r else [] for d, r in branch['routes'].items()}
     _require(set(quote['directions']) == set(expected))
-    _require(all([segments[s['id']]['id'] for s in quote['directions'][d]] == expected[d] for d in expected))
+    def physical(refs):
+        return [_physical(segments[ref]) for ref in refs]
+    _require(all(physical(s['id'] for s in quote['directions'][d]) == physical(expected[d]) for d in expected))
     _require(quote['market'] == payload['market'])
     _require(all(payload['frozen_at'] <= t['observed_at'] <= obs['observed_at'] for t in quote['tickets']))
     tickets = quote['tickets']
@@ -293,7 +301,7 @@ def _sale(offer, branch, segments, routes, payload, obs):
     else:
         _require(len(tickets) == len(expected))
         for direction, seller in zip(('outbound', 'return'), branch['sellers']):
-            matches = [t for t in tickets if [segments[ref]['id'] for ref in t['segments']] == expected[direction]]
+            matches = [t for t in tickets if physical(t['segments']) == physical(expected[direction])]
             _require(len(matches) == 1 and matches[0]['seller'] == seller)
     hard, gaps = [], list(result['reasons'])
     if not obs['confirmed'] or not obs.get('party_confirmed'):
@@ -355,10 +363,14 @@ def _evaluate(payload):
     branches, sources, holes = _branches(payload, segments, routes, hubs, return_days, combinations)
     # Seller observations keep their original IDs, including fee and ticket
     # references. Resolve those IDs only at the physical-flight join.
-    by_observation = {}
+    by_observation, marketed = {}, {}
     for segment in segments.values():
+        key = tuple(_physical(segment))
+        numbers = marketed.setdefault(key, set())
+        numbers.update(segment['marketed'])
+        indexed = dict(segment, marketed=numbers)
         for observation in segment['observations']:
-            existing = by_observation.setdefault(observation['id'], segment)
+            existing = by_observation.setdefault(observation['id'], indexed)
             _require(_physical(existing) == _physical(segment))
     observations = _observations(payload['observations'], branches, payload['frozen_at'], payload['now'])
     discovery = {}
