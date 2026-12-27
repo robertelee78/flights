@@ -178,6 +178,12 @@ def execute(request):
             return resolve(payload)
         except IntentError as exc:
             raise Invalid(str(exc)) from None
+    if op == 'dates':
+        from flights.dates import DateError, expand
+        try:
+            return expand(payload)
+        except DateError as exc:
+            raise Invalid(str(exc)) from None
     if op == 'quote':
         from flights.quotes import QuoteError, evaluate
         try:

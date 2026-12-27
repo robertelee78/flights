@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 // This is loaded only as an exact --trusted-extension file by flights.host.
 // It never discovers providers, executes a shell, or accepts a private grant.
 const TOOLS = ['flights_guide', 'flights_local'];
-const OPERATIONS = ['plan', 'next', 'observe', 'compare', 'select', 'cancel', 'quote', 'intent'];
+const OPERATIONS = ['plan', 'next', 'observe', 'compare', 'select', 'cancel', 'quote', 'intent', 'dates'];
 const DENIED = ['bash', 'read', 'write', 'edit', 'eval', 'browser', 'task', 'indirect', 'forged_approval'];
 const LIMIT = 256 * 1024;
 
