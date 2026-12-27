@@ -185,6 +185,12 @@ def execute(request):
             return expand(payload)
         except DateError as exc:
             raise Invalid(str(exc)) from None
+    if op == 'seats':
+        from flights.seats import SeatError, evaluate
+        try:
+            return evaluate(payload)
+        except SeatError as exc:
+            raise Invalid(str(exc)) from None
     if op == 'inventory':
         from flights.inventory import InventoryError, evaluate
         try:
