@@ -94,7 +94,7 @@ def _index(segments):
         if seg['arrival'] is None and arr:
             seg['arrival'] = item['arrival']
             clocks[seg['id']] = (day, dep, arr)
-        if arr and seg['arrival'] != item['arrival'] and 'arrival' not in seg['conflicts']:
+        if arr and clocks[seg['id']][2] != arr and 'arrival' not in seg['conflicts']:
             seg['conflicts'].append('arrival')
         if item['stops'] is not None:
             if seg['stops'] not in (None, item['stops']) and 'stops' not in seg['conflicts']:
@@ -111,7 +111,7 @@ def _assess(path, start, end, anchor, clocks):
         failures.append('wrong-departure-day')
     if len(path) > 2:
         failures.append('extra-connection')
-    if any(seg['stops'] for seg in path):
+    if any(seg['stops'] and 'stops' not in seg['conflicts'] for seg in path):
         failures.append('technical-stop')
     if any(seg['stops'] is None for seg in path):
         gaps.append('stop-count-unknown')
@@ -130,8 +130,13 @@ def _assess(path, start, end, anchor, clocks):
         if arrival and 'arrival' not in first['conflicts']:
             if departure and departure <= arrival:
                 failures.append('onward-not-after-arrival')
-            elif not 0 <= (day - arrival.date()).days <= 1:
-                failures.append('outside-onward-window')
+            else:
+                # A UTC observation can fall on another day at the hub.
+                # Preserve explicit local offsets across daylight-saving changes.
+                if departure and first['arrival'].endswith('Z'):
+                    arrival = arrival.astimezone(departure.tzinfo)
+                if not 0 <= (day - arrival.date()).days <= 1:
+                    failures.append('outside-onward-window')
     return ('rejected' if failures else 'unresolved' if gaps else 'candidate'), list(dict.fromkeys(failures + gaps))
 
 

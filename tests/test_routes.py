@@ -75,6 +75,18 @@ class Routes(unittest.TestCase):
         rows = enumerate_routes(data)['routes']
         self.assertEqual({r['segments'][0] for r in rows if r['state']=='unresolved'}, {'1','a','b','c','d'})
 
+    def test_offset_aliases_hub_day_and_conflicting_stop_counts(self):
+        data = graph()
+        data['segments'][7]['arrival'] = '2028-05-02T04:30Z'
+        data['segments'][4]['arrival'] = '2028-05-02T00:30Z'
+        data['segments'][5]['departure'] = '2028-05-01T22:30-04:00'
+        data['segments'].append(dict(data['segments'][0], id='disputed', stops=1))
+        rows = {tuple(r['segments']):r for r in enumerate_routes(data)['routes']}
+        self.assertEqual(rows['2','3']['state'], 'candidate')
+        self.assertEqual(rows['5','6']['state'], 'candidate')
+        self.assertEqual(rows['1',]['state'], 'unresolved')
+        self.assertEqual(rows['1',]['reasons'], ['conflicting-observations'])
+
     def test_one_way_and_rejected_day_and_limits(self):
         data = graph()
         data['return_date'] = None
