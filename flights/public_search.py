@@ -12,6 +12,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 
 from flights import browser_setup, capabilities, engine, manager, private, references
@@ -92,6 +93,10 @@ def validate(query):
                 or not 1 <= query['adults'] <= 9 - len(children)
                 or any(type(age) is not int or not 2 <= age <= 17 for age in children)):
             raise Stop('unsupported-party')
+    if site in ('google-flights', 'kayak', 'sas') and (query['adults'] != 1 or query['children']):
+        raise Stop('unsupported-party')
+    if site in ('google-flights', 'kayak', 'condor') and query['cabin'] != 'business':
+        raise Stop('unsupported-scope')
     return site
 
 
@@ -139,16 +144,16 @@ def _read(query, paths, generation):
 def worker():
     # The broker launches this worker over a private subprocess pipe, never via
     # a model-selectable CLI verb. Browser errors can include sensitive URLs.
-    query, paths, generation = json.load(sys.stdin)
+    query, paths, generation, parent_fd = json.load(sys.stdin)
+    def parent_lifetime():
+        if not os.read(parent_fd, 1):
+            os.killpg(os.getpgrp(), signal.SIGTERM)
+    threading.Thread(target=parent_lifetime, daemon=True).start()
     try:
         result = _read(query, paths, generation)
     except Stop as exc:
         result = {'state': 'blocked', 'reason': exc.reason, 'results': []}
     print(json.dumps(result, allow_nan=False))
-
-
-def _cancel(_signal, _frame):
-    raise Stop('cancelled')
 
 
 def _launch(query, paths, generation):
@@ -165,12 +170,12 @@ def _launch(query, paths, generation):
     command = [paths['python'], '-IB', '-c',
                'import sys;sys.path.insert(0,sys.argv[1]);from flights.public_search import worker;worker()',
                str(manager.ROOT)]
-    payload = json.dumps([query, {**paths, 'work': str(work)}, generation])
-    previous = signal.signal(signal.SIGTERM, _cancel)
+    reader, writer = os.pipe()
+    payload = json.dumps([query, {**paths, 'work': str(work)}, generation, reader])
     try:
         with subprocess.Popen(command, env=browser_setup.launch_environment({'home': work}), cwd=work,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                              start_new_session=True, text=True) as child:
+                              pass_fds=(reader,), start_new_session=True, text=True) as child:
             try:
                 output, _ = child.communicate(payload, timeout=MAX_SECONDS)
             finally:
@@ -182,7 +187,8 @@ def _launch(query, paths, generation):
     except subprocess.TimeoutExpired:
         raise Stop('time-budget') from None
     finally:
-        signal.signal(signal.SIGTERM, previous)
+        os.close(writer)
+        os.close(reader)
         shutil.rmtree(work)
 
 
@@ -210,8 +216,10 @@ def run(request, paths):
         result = {'state': 'blocked', 'reason': exc.reason, 'results': []}
     observed = int(time.time())
     verified = result['state'] == 'observed' or (result['state'] == 'partial' and bool(result['results']))
-    matrix.observe(context, 'read', 'observed' if verified else 'blocked',
-                   'postcondition_verified' if verified else 'postcondition_failed', generation=generation)
+    if result['reason'] not in {'cancelled', 'cookie-choice-declined', 'unsupported-scope',
+                                'unsupported-party', 'browser-failed', 'time-budget', 'action-budget'}:
+        matrix.observe(context, 'read', 'observed' if verified else 'blocked',
+                       'postcondition_verified' if verified else 'postcondition_failed', generation=generation)
     terms, restriction = TERMS.get(site, (adapters()[site].SITES[site][0], 'unverified'))
     return dict(result, source=site, query=query, adapter=context.adapter, observed_at=observed,
                 reference=terms, restriction=restriction, qualification=trial, background=False,
@@ -229,11 +237,13 @@ def _enrolled():
     return browser_setup.paths(manager.ROOT, receipt)
 
 
-def _execute(request):
+def _execute(request, current):
     if request['operation'] not in ('public', 'qualify-public'):
         raise Stop('unsupported-operation')
     validate(request['payload'])
     with manager.mutation_lock():
+        if not current():
+            raise Stop('qualified-session-required')
         paths = _enrolled()
         # Opening the protected store also performs retention and volume checks.
         with Storage() as store:
@@ -253,23 +263,20 @@ def _execute(request):
             return result
 
 
-def main():
+def respond(raw, current):
     response = {'schema': engine.SCHEMA, 'authority': 'signed-out-only'}
     try:
-        raw = sys.stdin.buffer.read(engine.MAX_INPUT + 1)
         if len(raw) > engine.MAX_INPUT:
             raise Stop('input-limit')
         request = json.loads(raw, object_pairs_hook=engine._unique, parse_constant=engine._invalid_number)
         engine._validate_request(request)
         response.update({k: request[k] for k in ('request_id', 'operation', 'run_id', 'revision')})
-        result = _execute(request)
+        result = _execute(request, current)
         response.update(result=result, status='ok' if result['state'] == 'observed' else result['state'])
-        code = 0 if response['status'] == 'ok' else 2
     except (Stop, ValueError, RecursionError, manager.Refusal, OSError, sqlite3.Error, StorageError, private.ConsentError) as exc:
         reason = exc.reason if isinstance(exc, Stop) else 'check-request-and-installation'
         response.update(status='blocked', reason=reason)
-        code = 75 if isinstance(exc, manager.Busy) else 2
-    if code:
-        response['next'] = 'Stop this source. Inspect the gap or continue manually; do not infer no service.'
-    print(json.dumps(response, allow_nan=False))
-    return code
+    if response['status'] != 'ok':
+        response['next'] = ('Restart with a qualified flights session.' if response.get('reason') == 'qualified-session-required'
+                            else 'Stop this source. Inspect the gap or continue manually; do not infer no service.')
+    return response

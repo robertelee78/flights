@@ -181,7 +181,7 @@ def _command(argv):
         if args.action == 'disable':
             matrix.set_enabled(args.site,False)
         elif args.action == 'enable':
-            if private.dialog('Re-enable this site?', args.site + '\\nOld grants stay revoked. A fresh decision is required.') is not None:
+            if private.dialog('Re-enable this site?', args.site + '\nOld grants stay revoked. A fresh decision is required.') is not None:
                 matrix.set_enabled(args.site,True)
         report = matrix.report(fixture_context() if args.site == SITE else scope(args.site))
         if args.site != SITE:

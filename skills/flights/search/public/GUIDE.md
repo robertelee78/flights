@@ -10,7 +10,7 @@ A session working this leaf MUST also follow the [search domain rules](../GUIDE.
 
 1. The session MUST confirm which named site, market, party, airports, dates and cabin the traveler wants to disclose. The session MUST NOT supply names, birth dates, accounts, URLs or arbitrary page text. If the browser is missing, the operator MAY [enroll the pinned runtime](../../access/browser/GUIDE.md). No personal profile is used.
 2. The session MUST distinguish the public read from exact airline pricing or checkout. The operator MAY inspect `flights capabilities status --site SITE --json`. The session MUST use the `public` operation only for an enabled observed read. For an explicitly requested supervised trial the session MAY instead request `qualify-public`; this does not authorize unattended work. The traveler MUST review the actual disclosure and site restrictions in the local dialog. Delta restricts automation without written permission. Permission is not inferred from activation or from a read. The traveler MUST decide cookie prompts separately.
-3. The session MUST use `flights_public` with the [standard envelope](../../plan/GUIDE.md#shared-mechanics); a local operator MAY pipe that envelope to `flights public` instead. The session MUST send only the requested site's payload. One request opens one visible isolated browser, limited to 80 navigation and control actions and 180 seconds. The operator MAY close the tab to cancel. No login, CAPTCHA handling, hold, terms acceptance or checkout is available.
+3. The session MUST use only the qualified session's `flights_public` tool with the [standard envelope](../../plan/GUIDE.md#shared-mechanics). The PATH command cannot initiate a live read. The session MUST stop on a missing channel or drift and ask the operator to restart after checking host and browser setup. The session MUST send only the requested site's payload. One request opens one visible isolated browser, limited to 80 navigation and control actions and 180 seconds. The operator MAY close the tab to cancel. No login, CAPTCHA handling, hold, terms acceptance or checkout is available.
 
 For a US English round trip the session MUST use the exact fields in this synthetic payload. `children` contains ages on the travel dates, not identifiers. The session MUST resolve age changes first. Accepted ranges are 1–9 adults, children 2–17, at most nine travelers total. Site support can be narrower.
 
@@ -30,10 +30,10 @@ For a published reference the session MUST use only `site`, `market: US` and `lo
 
 | Result | Meaning and action |
 |---|---|
-| 0, `ok` | The session MAY use only the returned `results` for their stated scope and observation time. The session MUST preserve the site, adapter, query, reasons and gaps. This never closes route coverage. |
-| 2, `partial` | The session MUST retain returned leads separately and record missing branches, including search errors. A request is not proof that the site used the requested criteria. |
-| 2, `blocked` | The session MUST stop that source. For enrollment or drift the operator SHOULD check diagnostics. On refusal, changed controls, unsupported scope, cancellation, budget or a challenge the session MUST identify the manual boundary and MUST NOT retry automatically. |
-| 1 or 75 | The operator SHOULD check diagnostics or finish the competing operation. The session MUST NOT claim an observation. |
+| `ok` | The session MAY use only the returned `results` for their stated scope and observation time. The session MUST preserve the site, adapter, query, reasons and gaps. This never closes route coverage. |
+| `partial` | The session MUST retain returned leads separately and record missing branches, including search errors. A request is not proof that the site used the requested criteria. |
+| `blocked` | The session MUST stop that source. For enrollment or drift the operator SHOULD check diagnostics. On refusal, changed controls, unsupported scope, cancellation, budget or a challenge the session MUST identify the manual boundary and MUST NOT retry automatically. |
+| Tool unavailable, channel closed or busy | The operator SHOULD check diagnostics or finish the competing operation. The session MUST NOT claim an observation. |
 
 An exact replay returns history, not a refresh. The session MUST use a fresh request ID for a new read. A session MUST NOT treat a fleet plan as a dated configuration, a baggage allowance as through-check, a base tariff as a total, or a room name as occupancy evidence. Estimated and actual clocks are not scheduled times.
 

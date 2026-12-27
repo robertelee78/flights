@@ -12,6 +12,8 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
+import threading
 import subprocess
 import sys
 import tempfile
@@ -113,6 +115,58 @@ def _launch_environment(home, root, snapshot, proof_fd, guide=None):
     return env
 
 
+def _serve(channel, current):
+    """Only this session's inherited descriptor, never a filesystem socket."""
+    from flights import public_search
+    with channel.makefile('rb') as stream:
+        while True:
+            raw = stream.readline(8193)
+            if not raw or len(raw) > 8192 or not raw.endswith(b'\n'):
+                return
+            if raw == b'flights-channel/v1\n':
+                reply = b'ready'
+            else:
+                # No host tool, environment flag or JSON field can supply current().
+                reply = _json(public_search.respond(raw, current)).encode()
+            channel.sendall(len(reply).to_bytes(4, 'big') + reply)
+
+
+def _session(command, home, env, proof, current, frames=None):
+    # Startup probes exercise the same transport without granting live access.
+    local, remote = socket.socketpair()
+    with local, remote:
+        kwargs = {} if frames is None else dict(stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                                stderr=subprocess.PIPE, text=True)
+        env['FLIGHTS_HOST_CHANNEL_FD'] = str(remote.fileno())
+        with subprocess.Popen(command, cwd=home, env=env, pass_fds=(proof.fileno(), remote.fileno()),
+                              **kwargs) as process:
+            remote.close()
+            def serve():
+                try:
+                    _serve(local, lambda: process.poll() is None and current())
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                finally:
+                    local.close()
+            server = threading.Thread(target=serve, daemon=True)
+            server.start()
+            try:
+                if frames is None:
+                    return process.wait()
+                stdout, stderr = process.communicate(frames, timeout=25)
+                return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
+                if local.fileno() >= 0:
+                    try:
+                        local.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+                server.join(timeout=1)
+
+
 def _probe(root, omp, snapshot, guide=None):
     # Closing stdin drains RPC after session_start, without a model prompt.
     with tempfile.TemporaryDirectory(prefix='flights-omp-proof-') as temporary:
@@ -132,9 +186,7 @@ def _probe(root, omp, snapshot, guide=None):
                 # racing teardown of this short-lived home.
                 profile = '(version 1)(allow default)(deny network*)(allow network* (local unix-socket) (remote unix-socket))'
                 command = ['/usr/bin/sandbox-exec', '-p', profile]
-                process = subprocess.run(command + _command(root, omp, True), cwd=home, env=env,
-                                         input=frames, text=True, capture_output=True,
-                                         pass_fds=(proof.fileno(),), timeout=25)
+                process = _session(command + _command(root, omp, True), home, env, proof, lambda: False, frames)
             except (OSError, subprocess.TimeoutExpired) as exc:
                 raise manager.Refusal('OMP qualification did not complete without model calls. ' + REMEDY) from exc
             proof.seek(0)
@@ -276,5 +328,7 @@ def launch(argv):
         home = Path(temporary)
         with tempfile.TemporaryFile() as output:
             env = _launch_environment(home, root, record['snapshot'], output.fileno())
-            return subprocess.call(_command(root, record['omp'], args.rpc, args.model), cwd=home, env=env,
-                                   pass_fds=(output.fileno(),))
+            def current():
+                live = manager.load_receipt(root)['integrations'].get('host')
+                return live == receipt and check(root, live)[0]['ok']
+            return _session(_command(root, record['omp'], args.rpc, args.model), home, env, output, current)

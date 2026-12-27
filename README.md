@@ -41,7 +41,7 @@ See [trip input](skills/flights/plan/intent/GUIDE.md), [date windows](skills/fli
 
 `flights setup browser` downloads hash-pinned browser dependencies after confirmation. Run `flights browser` for the controlled exercise in a dedicated profile, not your normal browser. Use `flights capabilities --json` for evidence and limitations. A successful practice run is not a booking.
 
-On the development branch, [attended public research](skills/flights/search/public/GUIDE.md) is separate from the practice checkout. Ask for a dated schedule or a provider reference. You confirm each site and the disclosed inputs locally. `flights capabilities status --site SITE --json` reports the last scoped read. Use `flights capabilities disable --site SITE` to revoke it. A public lead is not an airline quote; blocked searches remain gaps.
+On the development branch, [attended public research](skills/flights/search/public/GUIDE.md) is separate from the practice checkout. Use a qualified `flights session` to ask for a dated schedule or a provider reference. A direct shell call cannot initiate a live read. You confirm each site and the disclosed inputs locally. `flights capabilities status --site SITE --json` reports the last scoped read. Use `flights capabilities disable --site SITE` to revoke it. A public lead is not an airline quote; blocked searches remain gaps.
 
 ## Verify
 

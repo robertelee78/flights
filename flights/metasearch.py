@@ -26,7 +26,7 @@ def _scope(query):
                    or not re.fullmatch(r'[A-Z]{3}', query[key])
                    for key in ('origin', 'destination'))
             or query['origin'] == query['destination']
-            or query.get('cabin') != 'business'
+            or query.get('cabin') not in (('business', 'first') if query['site'] == 'flightroutes' else ('business',))
             or query.get('market') != 'US' or query.get('locale') != 'en-US'):
         raise Stop('unsupported-scope')
     try:
@@ -40,8 +40,9 @@ def _scope(query):
     children = query.get('children')
     if not isinstance(children, list) or any(type(age) is not int or age < 2 or age > 17 for age in children):
         raise Stop('unsupported-party')
-    if type(query.get('adults')) is not int or not ((query.get('adults') == 1 and not children)
-            or (query.get('adults') == 2 and len(children) == 2)):
+    if type(query.get('adults')) is not int or not 1 <= query['adults'] <= 9-len(children):
+        raise Stop('unsupported-party')
+    if query['site'] != 'flightroutes' and (query['adults'] != 1 or children):
         raise Stop('unsupported-party')
 
 
@@ -126,8 +127,7 @@ def search(web, query):
         _body(web)
         # A different results template must be qualified before extracting it.
         raise Stop('unsupported-page')
-    party = ('1 adult' if not query['children'] else
-             '2 adults and 2 children aged %d and %d' % tuple(query['children']))
+    party = '1 adult'
     phrase = 'Flights from %s to %s %s to %s business class %s' % (
         query['origin'], query['destination'], query['outbound'], query['return_date'], party)
     web.open('https://www.google.com/travel/flights?hl=en&curr=USD&q=' + quote(phrase))

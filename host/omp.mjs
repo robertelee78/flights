@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync, realpathSync, writeSync } from 'node:fs';
+import { read, readFileSync, realpathSync, writeSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { spawn } from 'node:child_process';
 
@@ -16,6 +16,8 @@ export default function flights(pi) {
     const snapshot = JSON.parse(process.env.FLIGHTS_HOST_SNAPSHOT || 'null');
     const cliEnv = JSON.parse(process.env.FLIGHTS_HOST_CLI_ENV || 'null');
     const proofFd = Number(process.env.FLIGHTS_HOST_PROOF_FD);
+    const channel = Number(process.env.FLIGHTS_HOST_CHANNEL_FD);
+    if (!Number.isInteger(channel) || channel < 3) throw new Error('flights: qualified session required');
     if (!root || !isAbsolute(root) || !snapshot?.assets || !cliEnv?.HOME || !Number.isInteger(proofFd)) {
         throw new Error('flights: use the qualified flights session launcher');
     }
@@ -74,6 +76,34 @@ export default function flights(pi) {
         }
         return value;
     }
+    let busy = false;
+    async function receive(length) {
+        const data = Buffer.alloc(length);
+        for (let offset = 0; offset < length;) {
+            const size = await new Promise((resolve, reject) =>
+                read(channel, data, offset, length - offset, null, (err, n) => err ? reject(err) : resolve(n)));
+            if (!size) throw new Error('closed');
+            offset += size;
+        }
+        return data;
+    }
+    async function exchange(message) {
+        if (busy) throw new Error('flights: another public read is active');
+        const packet = Buffer.from(message + '\n');
+        if (packet.length > 8192) throw new Error('flights: public request exceeds 8 KiB');
+        busy = true;
+        try {
+            if (writeSync(channel, packet) !== packet.length) throw new Error('short write');
+            const size = (await receive(4)).readUInt32BE();
+            if (size > LIMIT) throw new Error('oversized reply');
+            return (await receive(size)).toString('utf8');
+        } catch {
+            blocked = true;
+            throw new Error('flights: qualified channel unavailable; restart flights session');
+        } finally {
+            busy = false;
+        }
+    }
     async function invoke(request, signal) {
         integrity();
         const attended = PUBLIC.includes(request.operation);
@@ -81,6 +111,18 @@ export default function flights(pi) {
             throw new Error('flights: follow the public search leaf and domain first');
         }
         const input = JSON.stringify(request);
+        if (attended) {
+            if (signal?.aborted) throw new Error('flights: cancelled');
+            const result = JSON.parse(await exchange(input));
+            integrity();
+            active();
+            if (signal?.aborted || result.authority !== 'signed-out-only' ||
+                !['schema', 'operation', 'run_id', 'revision', 'request_id'].every(k => result[k] === request[k]) ||
+                !['ok', 'partial', 'blocked'].includes(result.status)) {
+                throw new Error('flights: cancelled or mismatched public response');
+            }
+            return result;
+        }
         if (Buffer.byteLength(input) > LIMIT) throw new Error('flights: envelope exceeds 256 KiB');
         const controller = new AbortController();
         controllers.add(controller);
@@ -90,14 +132,14 @@ export default function flights(pi) {
         let timer;
         try {
             return await new Promise((resolve, reject) => {
-                const child = spawn(join(root, 'bin/flights'), [attended ? 'public' : 'local'], {
+                const child = spawn(join(root, 'bin/flights'), ['local'], {
                     shell: false, cwd: root, env: cliEnv, stdio: ['pipe', 'pipe', 'pipe'], signal: controller.signal,
                 });
                 const chunks = [];
                 let bytes = 0;
                 // CLI errors may contain local paths; expose only its structured envelope.
                 child.stderr.resume();
-                timer = setTimeout(() => controller.abort(), attended ? 600000 : 10000);
+                timer = setTimeout(() => controller.abort(), 10000);
                 child.stdout.on('data', chunk => {
                     bytes += chunk.length;
                     if (bytes > LIMIT) { controller.abort(); return; }
@@ -171,6 +213,7 @@ export default function flights(pi) {
             integrity();
             const names = active();
             if (ctx.agent.kind !== 'main') throw new Error('flights: child sessions denied');
+            if (await exchange('flights-channel/v1') !== 'ready') throw new Error('flights: channel not bound');
             pi.appendEntry('flights-host', { identity: snapshot.identity, mode: 'local-and-attended-public' });
             qualified = true;
             const denied = [];

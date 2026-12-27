@@ -412,11 +412,10 @@ def main(argv):
                 from flights.host import launch
                 return launch(argv[1:]) or 0
             raise Refusal('flights local takes one JSON request on stdin')
-        elif argv == ['public']:
-            if sys.version_info < (3, 12):
-                raise Refusal('use Python 3.12 or later for public search')
-            from flights.public_search import main as public
-            return public()
+        elif argv[:1] == ['public']:
+            print(json.dumps({'schema': 'flights/v1', 'status': 'blocked',
+                              'reason': 'qualified-session-required', 'next': 'Use flights session.'}))
+            return 2
         elif argv[:1] == ['capabilities']:
             from flights.capabilities import main as capabilities
             return capabilities(argv[1:])
@@ -428,7 +427,7 @@ def main(argv):
             print('Usage: flights version | update [--check] [--no-guidance] [--verbose] | help\n'
                   '       flights status [--json] | doctor [--json] | setup COMPONENT | uninstall\n'
                   '       flights local < request.json | session | browser | preferences {view,apply,correct,revoke,forget}\n'
-                  '       flights public < request.json | capabilities [status|disable|enable] [--site SITE] [--json]')
+                  '       flights capabilities [status|disable|enable] [--site SITE] [--json]')
         elif argv[0] in ('status', 'doctor', 'setup', 'uninstall'):
             from flights.lifecycle import main as lifecycle
             return lifecycle(argv)

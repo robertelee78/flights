@@ -102,6 +102,11 @@ class DiscoveryTest(unittest.TestCase):
             self.assertNotIn('outbound', lead)
             self.assertNotIn('party', lead)
 
+    def test_undated_discovery_does_not_assume_a_specific_party(self):
+        result = search(Web(ROUTES), dict(QUERY, adults=2, children=[4], cabin='first'))
+        self.assertEqual(result['results'][0]['scope'], 'undated')
+        self.assertNotIn('party', result['results'][0])
+
     def test_wrong_route_postcondition_stops(self):
         with self.assertRaises(Stop):
             search(Web(ROUTES.replace('AAA to BBB –', 'AAA to CCC –')), QUERY)

@@ -23,6 +23,31 @@ class HostBoundary(unittest.TestCase):
         self.assertNotIn('OMP_AUTH_BROKER_URL', env)
         self.assertNotIn('NODE_OPTIONS', env)
 
+    def test_inherited_channel_refuses_drift_before_read(self):
+        import socket
+        import threading
+        import tempfile
+        from unittest.mock import patch
+        from flights import public_search
+        request = dict(schema='flights/v1', operation='qualify-public', request_id='r', run_id='test',
+                       revision=1, payload=dict(site='delta', market='US', locale='en-US'))
+        parent, child = socket.socketpair()
+        with parent, child, tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'XDG_STATE_HOME': directory}), \
+                patch.object(public_search, '_enrolled', side_effect=public_search.Stop('enroll-browser')) as enrolled:
+            state = [True]
+            server = threading.Thread(target=host._serve, args=(parent, lambda: state[0]))
+            server.start()
+            with child.makefile('rb') as reader:
+                for reason in ('enroll-browser', 'qualified-session-required'):
+                    child.sendall((json.dumps(request) + '\n').encode())
+                    reply = json.loads(reader.read(int.from_bytes(reader.read(4), 'big')))
+                    self.assertEqual((reply['status'], reply['reason']), ('blocked', reason))
+                    state[0] = False
+            child.shutdown(socket.SHUT_WR)
+            server.join(2)
+            self.assertFalse(server.is_alive())
+            enrolled.assert_called_once()
+
     def test_unowned_registration_is_not_removed(self):
         import tempfile
         with tempfile.TemporaryDirectory() as temporary:
@@ -56,6 +81,20 @@ class InstalledHost(unittest.TestCase):
         self.installed_python('info = manager.load_receipt(); '
                               'info["integrations"]["host"] = host.setup(manager.ROOT, None); '
                               'manager.write_receipt(manager.ROOT, info)')
+
+    def test_path_command_cannot_start_public_work_or_claim_host_approval(self):
+        self.origin()
+        self.bootstrap('--presets', 'agents', '--no-guidance')
+        self.env['FLIGHTS_HOST_CHANNEL_FD'] = '3'
+        request = dict(schema='flights/v1', operation='qualify-public', request_id='r', run_id='test',
+                       revision=1, payload=dict(site='delta', market='US', locale='en-US'))
+        for verb in ('public', 'local'):
+            result = json.loads(self.cmd(self.bin, verb, stdin=json.dumps(request), code=2))
+            self.assertEqual(result['status'], 'blocked')
+            self.assertNotIn('result', result)
+            if verb == 'public':
+                self.assertEqual(result['reason'], 'qualified-session-required')
+        self.assertFalse((self.home/'Library/Application Support/flights').exists())
 
     def test_actual_extension_load_guide_drift_and_owned_removal(self):
         self.enroll()

@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from flights.broker import EXTENSION_ORIGIN, public_fixture
 from flights.capabilities import Matrix, fixture_context
+from flights.public_web import Stop, visit
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -147,6 +148,17 @@ def walk(runtime):
             expected = 'ok' if scenario == 'normal' else 'cancelled' if scenario == 'cancel' else 'blocked'
             assert result['status'] == expected and result['disposed'] is True
         evidence['cases'].append('fresh_public_context_twice_auth_challenge_account_cancel_disposed')
+        for content, reason in [('<h1>Flight schedule</h1>', None), ('<h1>Access Restricted</h1>', 'authentication-or-challenge'),
+                                ('<input type="password">', 'authentication-or-challenge')]:
+            with visit(str(chromium), directory, ('controlled.invalid',), lambda: True) as web:
+                web.page.context.route('**/*', lambda route: route.fulfill(status=200, content_type='text/html', body=content))
+                try:
+                    page = web.open('https://controlled.invalid/flight')
+                    assert reason is None and page.get_by_role('heading').inner_text() == 'Flight schedule'
+                except Stop as exc:
+                    assert exc.reason == reason and reason is not None
+            assert web.page.is_closed()
+        evidence['cases'].append('attended_adapter_denies_challenge_and_login_and_disposes')
     return evidence
 
 
