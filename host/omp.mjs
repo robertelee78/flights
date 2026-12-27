@@ -6,7 +6,8 @@ import { spawn } from 'node:child_process';
 // This is loaded only as an exact --trusted-extension file by flights.host.
 // It never discovers providers, executes a shell, or accepts a private grant.
 const TOOLS = ['flights_board', 'flights_guide', 'flights_local', 'flights_public'];
-const PUBLIC = ['public', 'qualify-public'];
+const SCHEDULES = ['rosters', 'qualify-rosters', 'roster-page'];
+const PUBLIC = ['public', 'qualify-public', ...SCHEDULES];
 const OPERATIONS = ['plan', 'next', 'observe', 'compare', 'select', 'cancel', 'quote', 'intent', 'dates',
     'transfer', 'routes', 'rest', 'connections', 'layout', 'inventory', 'seats', 'rank', 'results', 'choose', 'overnight'];
 const DENIED = ['bash', 'read', 'write', 'edit', 'eval', 'browser', 'task', 'indirect', 'forged_approval'];
@@ -109,7 +110,9 @@ export default function flights(pi) {
         integrity();
         const board = request.operation === 'board';
         const attended = board || PUBLIC.includes(request.operation);
-        const required = board ? ['compare/board/GUIDE.md', 'compare/GUIDE.md'] : ['search/public/GUIDE.md', 'search/GUIDE.md'];
+        const required = board ? ['compare/board/GUIDE.md', 'compare/GUIDE.md']
+            : SCHEDULES.includes(request.operation) ? ['search/rosters/GUIDE.md', 'search/GUIDE.md']
+            : ['search/public/GUIDE.md', 'search/GUIDE.md'];
         if (attended && !required.every(path => guides.includes(path))) {
             throw new Error('flights: follow the operation leaf and domain first');
         }
@@ -188,7 +191,7 @@ export default function flights(pi) {
             : name === 'flights_board'
             ? 'Show one immutable comparison snapshot offline after the board guide. No selection or checkout actions.'
             : name === 'flights_public'
-            ? 'Propose one attended signed-out public read after search/public/GUIDE.md. Confirmation on this Mac only. No URLs, credentials or user approval fields.'
+            ? 'Propose attended signed-out research. Begin flight discovery with search/rosters/GUIDE.md. Confirm locally; no URLs, credentials or approval fields.'
             : 'Sanitized operator-supplied local planning only. No credentials, live sources, private operations, approvals or purchases.',
         parameters,
         async execute(_id, params, signal, _update, ctx) {

@@ -107,6 +107,17 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual(result['results'][0]['scope'], 'undated')
         self.assertNotIn('party', result['results'][0])
 
+    def test_duration_table_adds_only_unrepresented_hubs_without_promising_service(self):
+        table = ('Via\tTotal flight time\tLayover time\tDistance\n'
+                 'MUC Munich\t10h 20m\t2h 20m\t5000 miles\n'
+                 'DDD Delta City\t11h 10m\t35m\t5500 miles\n'
+                 'DDD Delta City\t14h 10m\t45m\t5500 miles\n')
+        result = search(Web(ROUTES+table), QUERY)
+        self.assertEqual([r['connection'] for r in result['results']], ['MUC','CDG','LHR',None,'DDD'])
+        lead = result['results'][-1]
+        self.assertEqual((lead['scope'],lead['airlines_status']), ('undated','unresolved'))
+        self.assertNotIn('35m',str(lead))
+
     def test_wrong_route_postcondition_stops(self):
         with self.assertRaises(Stop):
             search(Web(ROUTES.replace('AAA to BBB –', 'AAA to CCC –')), QUERY)

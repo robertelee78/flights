@@ -13,6 +13,8 @@ A session working this leaf MUST also follow the [access domain rules](../GUIDE.
 3. The session MUST report changed layouts, blocked flows and unverified operations separately. A session MUST NOT treat a previous observation, release note or successful search as authorization to perform any checkout action.
 4. For a public site the operator MUST add `--site SITE` to the same status, disable or enable command, using a slug from `public_sites`. The session MUST distinguish an observed `read` (possibly an undated lead or reference only) from the separate unqualified claims in `live`. The session MAY use [public research](../../search/public/GUIDE.md) for a new attended check.
 
+5. For schedule-only capability status the operator MUST add `--kind departures`, `--kind arrivals`, `--kind carriers` or `--kind schedule` to the matching site query. The site switch covers every kind. The session MUST NOT treat an airport list as evidence that a carrier or a dated flight is bookable.
+
 ## What the results mean
 
 | Status | Meaning and next action |

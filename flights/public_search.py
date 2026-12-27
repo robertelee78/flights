@@ -30,8 +30,9 @@ BOARD = {'flight', 'direction', 'date', 'terminal'}
 
 
 def adapters():
-    from flights import air_seller, condor, metasearch, timetable
-    return {site: module for module in (metasearch, air_seller, condor, references, timetable) for site in module.SITES}
+    from flights import air_seller, condor, flightconnections, flightsfrom, metasearch, timetable
+    modules = (metasearch, air_seller, condor, references, timetable, flightconnections, flightsfrom)
+    return {site: module for module in modules for site in module.SITES}
 
 
 def scope(site):
@@ -60,6 +61,8 @@ def validate(query):
         raise Stop('unsupported-site')
     if query.get('market') != 'US' or query.get('locale') != 'en-US':
         raise Stop('unsupported-market')
+    if site in ('flightconnections', 'flightsfrom'):
+        raise Stop('use-schedule-batch')
     if site == 'heathrow':
         if (query.keys() != BASE | BOARD or query['direction'] not in ('arrivals', 'departures')
                 or query['terminal'] not in ('2', '3', '4', '5') or not isinstance(query['flight'], str)
@@ -131,6 +134,8 @@ def _read(query, paths, generation):
     if not active():
         raise Stop('revoked')
     with visit(paths['chromium'], paths['work'], adapter.SITES[site], active) as web:
+        web.action_limit = paths.get('remaining_actions', MAX_ACTIONS)
+        web.end = min(web.end, paths.get('deadline', web.end))
         result = adapter.search(web, query)
         web.check()
         if (result.get('state') not in ('observed', 'partial') or not isinstance(result.get('results'), list)
@@ -177,7 +182,8 @@ def _launch(query, paths, generation):
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                               pass_fds=(reader,), start_new_session=True, text=True) as child:
             try:
-                output, _ = child.communicate(payload, timeout=MAX_SECONDS)
+                timeout = min(MAX_SECONDS, paths['deadline'] - time.monotonic()) if 'deadline' in paths else MAX_SECONDS
+                output, _ = child.communicate(payload, timeout=max(0, timeout))
             finally:
                 if child.poll() is None:
                     os.killpg(child.pid, signal.SIGKILL)
@@ -271,7 +277,10 @@ def respond(raw, current, board):
         request = json.loads(raw, object_pairs_hook=engine._unique, parse_constant=engine._invalid_number)
         engine._validate_request(request)
         response.update({k: request[k] for k in ('request_id', 'operation', 'run_id', 'revision')})
-        if request['operation'] == 'board':
+        if request['operation'] in ('rosters', 'qualify-rosters', 'roster-page'):
+            from flights.rosters import execute
+            result = execute(request, current)
+        elif request['operation'] == 'board':
             response['authority'] = 'read-only'
             result = board.open(request, current)
         else:

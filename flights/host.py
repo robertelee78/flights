@@ -96,7 +96,7 @@ def _command(root, omp, rpc, model=PROOF_MODEL):
                '--no-pty', '--no-session', '--no-title', '--offline', '--no-prewalk',
                '--model', model,
                '--system-prompt', 'Start with flights_guide SKILL.md. Use flights_local for sanitized planning. '
-               'Use flights_public only for traveler-requested signed-out reads after the public guide. '
+               'Use flights_public for requested public reads after the relevant leaf. Discover directed schedules before pricing. '
                'Use flights_board for a requested offline comparison window only. '
                'The operator must confirm on this Mac. No accounts, private data, holds or purchases.']
     if rpc:

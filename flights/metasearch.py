@@ -16,7 +16,7 @@ SITES = {
 _AIRLINES = frozenset({
     'Lufthansa', 'British Airways', 'Croatia Airlines', 'Air France',
     'Condor', 'ITA Airways', 'Finnair', 'Turkish Airlines',
-    'United Airlines', 'American Airlines', 'Aer Lingus',
+    'United Airlines', 'American Airlines', 'Aer Lingus', 'Delta Air Lines',
 })
 
 
@@ -86,6 +86,23 @@ def _route_leads(text, origin, destination):
                         'scope': 'undated'})
     if not results:
         raise Stop('unsupported-page')
+    # The approximate-duration table includes hubs omitted by the cards.
+    # Its timings are not evidence that the service operates on this date.
+    seen = {item['connection'] for item in results}
+    header = 'Via\tTotal flight time\tLayover time\tDistance\n'
+    if header in text:
+        for line in text.partition(header)[2].splitlines():
+            if '\t' not in line:
+                break
+            match = re.fullmatch(r'([A-Z]{3}) [^\t]+\t[^\t]+\t[^\t]+\t[^\t]+', line)
+            if not match:
+                raise Stop('unexpected-hub-table')
+            hub = match[1]
+            if hub not in seen:
+                seen.add(hub)
+                results.append(dict(kind='route-lead', origin=origin, destination=destination,
+                                    connection=hub, connection_status='observed', airlines=[],
+                                    airlines_status='unresolved', scope='undated', source='duration-table'))
     return results
 
 

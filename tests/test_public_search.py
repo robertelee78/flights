@@ -75,6 +75,10 @@ class PublicSearch(unittest.TestCase):
         self.assertEqual(segment['arrival']['local'], '2028-01-03T09:30')
         self.assertEqual(segment['departure']['terminal_lead'], 'T2')
         self.assertEqual(segment['duration_minutes'], 470)
+        short = list(cells)
+        short[3:6] = ['55分', '------S (Jan 2)', '737-800 (WL)']
+        result = timetable.flight(short, query)
+        self.assertEqual((result['duration_minutes'], result['equipment']), (55, '737-800 (WL)'))
         self.assertNotIn('Agency', json.dumps(segment))
         with self.assertRaises(Stop):
             timetable.flight(cells, dict(query, date='2028-01-03'))

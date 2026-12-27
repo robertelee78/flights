@@ -46,9 +46,10 @@ class Web:
         self.active = active
         self.confirm = confirm
         self.actions = 0
+        self.action_limit = MAX_ACTIONS
         self.end = time.monotonic() + MAX_SECONDS
         self.stopped = None
-        self.cookie_requested = False
+        self.cookie_prompts = set()
         page.context.on('page', lambda _: self._stop('unexpected-window'))
         page.on('download', lambda _: self._stop('unexpected-download'))
         page.on('dialog', self._dialog)
@@ -77,7 +78,7 @@ class Web:
 
     def _charge(self):
         self._guard()
-        if self.actions >= MAX_ACTIONS:
+        if self.actions >= self.action_limit:
             raise Stop('action-budget')
         self.actions += 1
 
@@ -121,27 +122,33 @@ class Web:
     def consent(self, locator, *, privacy_notice=False):
         """The operator, not a request field, makes this one cookie decision."""
         self.check()
-        if self.cookie_requested or locator.count() != 1 or not locator.is_visible():
+        if locator.count() != 1 or not locator.is_visible():
             raise Stop('cookie-choice-required')
         label = locator.inner_text().strip()
         origin = urlsplit(self.page.url).netloc
         if privacy_notice:
             if origin != 'www.condor.com' or label != 'OK':
                 raise Stop('privacy-choice-required')
-            detail = 'Privacy Information: OK, Agree to CCPA\nReview the site notice and privacy switch first.'
+            detail = 'Privacy Information: OK (cookie and data choices)\nReview the site notice and privacy switch first.'
         elif _COOKIE.fullmatch(label):
             detail = f'Button: {label}'
         else:
             raise Stop('cookie-choice-required')
         if not self.page.get_by_text(re.compile(r'\bcookies\b', re.I)).filter(visible=True).count():
             raise Stop('cookie-choice-required')
-        self.cookie_requested = True
+        # The booking results can show a second, differently labelled notice.
+        # A fresh gesture applies only to that page, never to a repeated loop.
+        scope = (origin, urlsplit(self.page.url).path)
+        if scope in self.cookie_prompts or len(self.cookie_prompts) >= (2 if privacy_notice else 1):
+            raise Stop('cookie-choice-required')
+        self.cookie_prompts.add(scope)
         if self.confirm('Accept cookies for this search?',
                         f'{origin}\n{detail}\nOptional tracking may be included.\n'
                         'Cancel to stop. This is not a booking agreement.') is None:
             raise Stop('cookie-choice-declined')
         self.check()
-        if urlsplit(self.page.url).netloc != origin or locator.inner_text().strip() != label:
+        current = urlsplit(self.page.url)
+        if (current.netloc, current.path) != scope or locator.inner_text().strip() != label:
             raise Stop('cookie-choice-changed')
         return self.act(locator)
 
