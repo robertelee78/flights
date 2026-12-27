@@ -38,7 +38,7 @@ class Lifecycle(unittest.TestCase):
         doctor = json.loads(self.installed('doctor', '--json', code=2))
         self.assertFalse(doctor['ok'])
         self.assertTrue(any(c['capability'] == 'skill target' and not c['ok'] for c in doctor['checks']))
-        self.assertIn('not available', self.installed('setup', 'browser', code=2))
+        self.assertIn('not available', self.installed('setup', 'scheduler', code=2))
 
     def test_preview_cancel_then_remove_preserves_edits_and_reinstalls(self):
         self.origin()

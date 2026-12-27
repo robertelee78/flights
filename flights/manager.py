@@ -344,21 +344,48 @@ def install(argv):
 
 def prepare_update_integrations(before, candidate, staged_root):
     """Qualify enrolled components in the staged generation, never in the live checkout."""
-    if set(before['integrations']) - {'host'} or sys.version_info < (3, 12):
+    if set(before['integrations']) - {'host','browser'} or sys.version_info < (3, 12):
         raise Refusal('enrolled integrations need a qualified update handler')
     probe = '''import json,sys
 from pathlib import Path
 root = Path(sys.argv[1])
 sys.path.insert(0, str(root))
-from flights import host
-print(json.dumps({'host': host.update(root, json.load(sys.stdin)['host'])}))
+from flights import host, browser_setup
+previous = json.load(sys.stdin)
+result = {}
+for name, hook in [('host', host), ('browser', browser_setup)]:
+    if name in previous:
+        result[name] = hook.update(root, previous[name])
+print(json.dumps(result))
 '''
     process = subprocess.run([sys.executable, '-IB', '-c', probe, staged_root],
                              input=json.dumps(before['integrations']), capture_output=True,
-                             text=True, timeout=120)
+                             text=True, timeout=600)
     if process.returncode:
-        raise Refusal('staged host failed qualification; inspect flights doctor and setup host')
+        raise Refusal('staged integration failed qualification; close the dedicated browser and inspect flights doctor')
     return json.loads(process.stdout)
+
+
+def controlled_browser():
+    """An operator command, never a destination or arbitrary browser tool."""
+    from flights import browser_setup
+    from flights.broker import EXTENSION_ORIGIN
+    with mutation_lock():
+        info = load_receipt()
+        receipt = info['integrations'].get('browser')
+        if not receipt:
+            raise Refusal('run flights setup browser to enroll the dedicated runtime')
+        checks = browser_setup.check(ROOT, receipt)
+        if not checks[0]['ok']:
+            raise Refusal(checks[0]['cause'])
+        paths = browser_setup.paths(ROOT, receipt)
+        args = [paths['chromium'], '--user-data-dir='+paths['profile'],
+                '--disable-extensions-except='+paths['extension'],
+                '--load-extension='+paths['extension'], '--no-first-run',
+                '--no-default-browser-check', '--disable-background-networking',
+                EXTENSION_ORIGIN+'control.html']
+        return subprocess.run(args, env=browser_setup.launch_environment(paths),
+                              cwd=paths['home'], stderr=subprocess.DEVNULL).returncode
 
 
 def main(argv):
@@ -385,12 +412,14 @@ def main(argv):
                 from flights.host import launch
                 return launch(argv[1:]) or 0
             raise Refusal('flights local takes one JSON request on stdin')
+        elif argv == ['browser']:
+            return controlled_browser()
         elif argv == ['version']:
             print(json.dumps(identity(ROOT), sort_keys=True))
         elif argv in ([], ['help'], ['--help']):
             print('Usage: flights version | update [--check] [--no-guidance] [--verbose] | help\n'
                   '       flights status [--json] | doctor [--json] | setup COMPONENT | uninstall\n'
-                  '       flights local < request.json | session | preferences {view,apply,correct,revoke,forget}')
+                  '       flights local < request.json | session | browser | preferences {view,apply,correct,revoke,forget}')
         elif argv[0] in ('status', 'doctor', 'setup', 'uninstall'):
             from flights.lifecycle import main as lifecycle
             return lifecycle(argv)

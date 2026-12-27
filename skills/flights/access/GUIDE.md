@@ -16,6 +16,7 @@ A session MUST open the destination in the second column for the observed situat
 | The operator requests an update check or refresh | [Update](update/GUIDE.md) |
 | Installation health or stale targets need investigation | [Doctor](doctor/GUIDE.md) |
 | The operator wants to enroll a component | [Setup](setup/GUIDE.md) |
+| The operator wants to verify reversible browser preparation | [Controlled browser](browser/GUIDE.md) |
 | Removal is requested | [Remove](remove/GUIDE.md) |
 
 ## Rules for the whole domain

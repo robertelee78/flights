@@ -1,0 +1,14 @@
+:root { color-scheme: light; font: 15px/1.5 -apple-system, system-ui, sans-serif; color: #173445; background: #f4f7f9; }
+body { min-width: 300px; max-width: 860px; margin: auto; padding: clamp(16px, 4vw, 44px); }
+h1 { font-size: 1.45rem; letter-spacing: -.025em; line-height: 1.2; margin: 0 0 .7em; }
+h2 { font-size: 1.1rem; }
+p { max-width: 68ch; }
+button { color: #11384c; background: white; border: 1px solid #b7ccd5; border-radius: .42rem; font: inherit; font-weight: 500; padding: .5em .85em; margin: .2rem .12rem; cursor: pointer; }
+button:hover { background: #e4f0f5; border-color: #296481; }
+button:focus-visible { outline: 3px solid #097790; outline-offset: 2px; }
+button[data-operation='activate'], button[data-operation='review'] { color: white; background: #075e69; border-color: #075e69; }
+fieldset, main, aside, #result { margin: 1.2rem 0; padding: 1rem; background: white; border: 1px solid #d6e3e9; border-radius: .6rem; min-width: 0; }
+legend { font-size: .85rem; font-weight: 600; color: #466074; }
+aside, [data-effect='commitment'], fieldset:has([data-operation='purchase']) button { color: #8a3626; background: #fff5f1; border-color: #f0d6cc; }
+#result { display: block; background: #153447; color: #dcf9f5; overflow-wrap: anywhere; white-space: pre-wrap; font: 13px/1.55 ui-monospace, monospace; }
+#access, #transactions { font-weight: 600; color: #075e69; }

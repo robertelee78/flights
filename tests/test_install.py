@@ -36,7 +36,7 @@ class Install(unittest.TestCase):
         self.cmd('git', 'init', '-q', '-b', 'main', self.remote)
         for name in ['bin','skills','scripts','flights']:
             shutil.copytree(ROOT/name, self.remote/name, ignore=shutil.ignore_patterns('__pycache__'))
-        for name in ['native','host']:
+        for name in ['native','host','browser']:
             if (ROOT/name).is_dir():
                 shutil.copytree(ROOT/name, self.remote/name)
         shutil.copy2(ROOT/'install.sh', self.remote/'install.sh')

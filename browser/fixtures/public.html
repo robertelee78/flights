@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Signed-out public fixture</title></head>
+<body><h1>Anonymous synthetic research</h1><p id="isolation"></p>
+<button id="search">Search anonymous synthetic fares</button><output id="result"></output>
+<script>
+'use strict';
+const contaminated = localStorage.getItem('flights-fixture') !== null || document.cookie !== '';
+document.getElementById('isolation').textContent = contaminated ? 'contaminated' : 'fresh';
+localStorage.setItem('flights-fixture', 'synthetic');
+document.getElementById('search').addEventListener('click', () => {
+  document.getElementById('result').textContent = 'Synthetic fare USD 1200.00';
+});
+</script></body></html>

@@ -1,0 +1,27 @@
+"""Invoked only by the owned dedicated-browser launcher with isolated Python."""
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+
+root, data, *origin = sys.argv[1:]
+sys.path.insert(0, str(Path(root).resolve(strict=True)))
+from flights import broker, browser_setup, manager
+
+try:
+    root = Path(root).resolve(strict=True)
+    installed = manager.load_receipt(root)
+    actual = manager.identity(root)
+    if any(actual[key] != installed[key] for key in ('source', 'version', 'revision', 'digest', 'dirty')):
+        raise manager.Refusal('Installed manager identity changed.')
+    receipt = installed['integrations']['browser']
+    record = browser_setup._record(root, receipt)
+    if (Path(data) != Path(record['paths']['data'])
+            or broker.VERSION != record['extension_version']
+            or broker.EXTENSION_ID != record['extension_id']
+            or not all(check['ok'] for check in browser_setup.check(root, receipt))):
+        raise manager.Refusal('Dedicated browser identity mismatch.')
+except (manager.Refusal, OSError, ValueError, KeyError, TypeError):
+    raise SystemExit(2)
+
+raise SystemExit(broker.main(['native-host', '--data-dir', data, *origin]))

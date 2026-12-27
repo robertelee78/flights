@@ -362,9 +362,18 @@ def recover(root=m.ROOT):
         _exchange(root, work)
     _channel(root, before)
     m.write_receipt(root, before)
+    _discard_browser(work, before, after)
     _finish(root, journal)
     print('Recovered the previous flights installation; run flights update to retry.')
     return True
+
+
+def _discard_browser(work, before, after):
+    prior = before['integrations'].get('browser')
+    staged = after['integrations'].get('browser')
+    if prior and staged and prior['runtime'] != staged['runtime'] and Path(staged['runtime']).exists():
+        from flights.browser_setup import discard_update
+        discard_update(work, staged, prior)
 
 
 def update(argv):
@@ -399,6 +408,7 @@ def update(argv):
         directory.mkdir(parents=True, exist_ok=True)
         work = directory / 'work'
         journaled = False
+        after = None
         try:
             # A killed launcher probe predates the journal. Remove only its
             # disposable directory before preparing a fresh generation.
@@ -451,6 +461,8 @@ def update(argv):
             print('flights updated: ' + after['revision'] + '; digest ' + after['digest'])
             print('Restart running agent sessions to refresh skill discovery.')
         except BaseException as failure:
+            if not journaled and after:
+                _discard_browser(work, before, after)
             if journaled:
                 try:
                     recover(root)

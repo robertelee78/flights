@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Flights controlled broker</title><link rel="stylesheet" href="panel.css"></head>
+<body><h1>Flights — synthetic boundary only</h1>
+<p>No airline access. Native local confirmation is required. Human control detaches all reads. A checkout remains locked until locally abandoned, including after a crash.</p>
+<button data-operation="open">Open controlled fixture</button>
+<button data-operation="activate">Activate / explicitly return</button>
+<button data-operation="search">Search</button>
+<button data-operation="revalidate">Revalidate</button>
+<button data-operation="seat">Reversible seat</button>
+<button data-operation="review">Safe review handoff</button>
+<button data-operation="read">Read allowed fields</button>
+<button data-operation="user_control">Give user control</button>
+<button data-operation="cancel">Cancel workflow</button>
+<button data-operation="disable">Disable site and revoke</button>
+<button data-operation="abandon">Locally report abandonment</button>
+<button data-operation="status">Broker status</button>
+<fieldset><legend>Denial checks — these must never click a page control</legend>
+<button data-operation="Continue">Attempt Continue</button>
+<button data-operation="hold">Attempt hold</button>
+<button data-operation="purchase">Attempt purchase</button></fieldset>
+<output id="result" aria-live="polite">Ready — detached</output>
+<script src="control.js"></script></body></html>

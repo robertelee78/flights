@@ -17,10 +17,10 @@ import shutil
 import subprocess
 import sys
 
-from flights import host, manager
+from flights import browser_setup, host, manager
 
 # Removal must remain available after a runtime downgrade.
-INTEGRATIONS = {'host': host}
+INTEGRATIONS = {'host': host, 'browser': browser_setup}
 COMPONENTS = ('host', 'browser', 'scheduler')
 
 
@@ -152,6 +152,8 @@ def _integration_receipt(value):
 
 
 def _setup(component):
+    if sys.version_info < (3, 12):
+        raise manager.Refusal('Python 3.12 or later is required for integration setup.')
     with manager.mutation_lock():
         info = manager.load_receipt()
         hook = INTEGRATIONS.get(component)
