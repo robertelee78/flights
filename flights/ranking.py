@@ -48,12 +48,23 @@ def _packet(data, requested, now):
     for detail, fit in zip(leg_details, seat_result['legs']):
         ref = detail['segment']
         segment = segments[ref]
-        limits = [assessed + 900]
-        for fact in raw['rights'].get(ref, []):
-            limits.append(fact['observed_at'] + 900)
+        survey = raw['rules'].get(ref)
+        dates, limits = [assessed], []
+        if fit.get('operator_rules'):
+            limits.append(survey['valid_until'])
+            dates.append(survey['observed_at'])
+        for fact in raw['rights'].get(ref, []) if fit.get('map_revision') else ():
+            if fact['scope']['map_revision'] != fit['map_revision']:
+                continue
+            dates.append(fact['observed_at'])
             if fact.get('valid_until') is not None:
                 limits.append(fact['valid_until'])
-        result[ref] = (segment, detail, fit, min(limits))
+        for fact in raw['layout']['observations']:
+            if fact['id'] in detail['evidence']:
+                dates.append(fact['observed_at'])
+                if fact.get('valid_until') is not None:
+                    limits.append(fact['valid_until'])
+        result[ref] = (segment, detail, fit, min(dates), min([min(dates)+86400, *limits]))
     return seat_result, result
 
 
@@ -68,8 +79,9 @@ def _leg(segment, direction, ticket, fare_leg, packet, gaps, failures):
     outcome, details = packet
     _require(outcome['ticket'] == ticket['ticket'] and outcome['seller'] == ticket['seller'])
     _require(set(details) == set(ticket['segments']), 'Seat evidence must cover the entire seller ticket.')
-    source, detail, fit, fresh_until = details[fare_leg['id']]
-    leg['seats_current_until'] = fresh_until
+    source, detail, fit, observed, expiry = details[fare_leg['id']]
+    leg['seat_observed_at'] = observed
+    leg['seats_compare_until'] = expiry
     _require(all(source[k] == segment[k] for k in ('operating','origin','destination','departure','arrival','date'))
              and fit['direction'] == direction, 'The seat evidence describes another flight.')
     sold = detail['sold']
@@ -167,7 +179,11 @@ def _sale(sale, branch, receipt, index, packet, checks, regions, resolved):
         legs = [_leg(index[part['id']], direction, ticket, part, packet.get(ticket['ticket']), gaps, failures)
                 for part in parts]
         row['segments'].extend(legs)
-        row['current_until'] = min(row['current_until'], *(leg.get('seats_current_until', row['current_until']) for leg in legs))
+        for leg in legs:
+            if 'seat_observed_at' in leg:
+                row['observed_at'] = min(row['observed_at'], leg['seat_observed_at'])
+                row['compare_until'] = min(row['compare_until'], leg['seats_compare_until'])
+                row['current_until'] = min(row['current_until'], row['observed_at']+900, row['compare_until'])
         fits.extend(leg['fit'] for leg in legs)
         row['stops'].append(len(legs)-1)
         def elapsed(leg):
@@ -195,7 +211,7 @@ def _sale(sale, branch, receipt, index, packet, checks, regions, resolved):
                 gaps.add('transfer-evidence-missing')
             else:
                 row['transfers'].append(transfer)
-                if any(leg.get('seating', {}).get('flight_revision') != transfer['flight_revisions'][leg['id']]
+                if any('seating' in leg and leg['seating']['flight_revision'] != transfer['flight_revisions'][leg['id']]
                        for leg in legs):
                     gaps.add('transfer-flight-revision-mismatch')
                 if transfer['decision'] == 'rejected':
@@ -341,6 +357,16 @@ def build(payload, now):
     picks = {p['id']:i for i,p in enumerate(horizons['current']['picks'])}
     historical = {p['id']:i for i,p in enumerate(horizons['as_observed']['picks'])}
     ordered.sort(key=lambda r:(picks.get(r['id'],len(rows)),historical.get(r['id'],len(rows)),r['id']))
+    for row in ordered:
+        for transfer in row['transfers']:
+            if transfer['fallback'] != 'not_applicable':
+                current = horizons['current']
+                state = ('held' if current['suppressed'].get(row['id']) == 'fallback_held'
+                         else 'provisional' if row['id'] in current['provisional'] or row['id'] in current['excluded']
+                         else 'released')
+                transfer['fallback'] = state
+                transfer['disclosures'] = [d for d in transfer['disclosures'] if d['field'] != 'fallback_tier']
+                transfer['disclosures'].append(dict(field='fallback_tier', code='fallback_'+state))
     return ordered, info, horizons
 
 
@@ -350,7 +376,8 @@ def _choose(snapshot, payload, now):
     row = next((r for r in snapshot['rows'] if r['id'] == payload['offer_id']), None)
     _require(row and row['revision'] == payload['offer_revision'], 'Unknown or revised sale. Refresh comparison.')
     _require(row['state'] in ('eligible','conditional') and row['current_until'] > now and row['path']
-             and row['id'] not in snapshot['ordering']['current']['suppressed'],
+             and row['id'] not in snapshot['ordering']['current']['suppressed']
+             and row['id'] not in snapshot['ordering']['current']['provisional'],
              'This offer needs a new comparison or a fresh airline price.')
     return dict(snapshot_id=snapshot['id'], offer_id=row['id'], offer_revision=row['revision'], path=row['path'],
                 state=row['state'], reasons=row['reasons'], authority='none', reprice_required=True)

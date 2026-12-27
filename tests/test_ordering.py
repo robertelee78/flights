@@ -206,7 +206,8 @@ class OrderingTests(unittest.TestCase):
         rows = [row("primary", observed_at=NOW - 1000, current_until=NOW - 100),
                 row("fallback", fallback=[True, False])]
         result = order(rows, NOW)
-        self.assertEqual(result["current"]["frontier"], ["fallback"])
+        self.assertEqual(result["current"]["frontier"], [])
+        self.assertEqual(result["current"]["provisional"], ["fallback"])
         self.assertEqual(result["as_observed"]["suppressed"],
                          {"fallback": "fallback_held"})
 

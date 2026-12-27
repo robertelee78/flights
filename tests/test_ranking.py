@@ -84,6 +84,81 @@ class Ranking(unittest.TestCase):
         self.assertEqual(row['transfers'][0]['layover_minutes'],150)
         self.assertFalse(order['current']['picks'])
 
+    def test_closed_inventory_does_not_release_a_fallback_past_conditional_primary(self):
+        from test_intent import rule
+        from test_connections import binding
+        from test_routes import leg
+        from test_inventory import complete, select_branch, attach
+        from datetime import datetime, timezone
+        now = 2000000000
+        payload = research(now)
+        payload['intent']['policy'] = dict(revision='r1',rules=[rule('fallback_tier','last_resort',scope='airport',airport='FRA')])
+        item = payload['searches'][0]
+        raw = item['inventory']
+        raw['graph']['segments'] = [raw['graph']['segments'][0],
+            leg('a','BOS','FRA','2033-05-18T17:00-04:00','2033-05-19T06:30+02:00', operating='XX11',marketed=['XX11']),
+            leg('b','FRA','VIE','2033-05-19T09:00+02:00','2033-05-19T10:30+02:00', operating='XX12',marketed=['XX12'])]
+        template = next(iter(item['evidence'].values()))['seats'][0]
+        receipt = complete(raw)
+        for obs in raw['observations']:
+            obs.update(observed_at=now,valid_until=now+900)
+        for refs in (['leg'], ['a','b']):
+            branch = select_branch(receipt, path=refs, shape='directional', sellers=['YY'])
+            offer = offer_for(raw,receipt,branch)
+            offer['quote']['tickets'][0].update(id='ticket-connection-a', observed_at=now-10)
+            attach(raw,branch,offer)
+            raw['observations'][-1].update(observed_at=now,valid_until=now+900)
+        check = inventory.evaluate(raw)
+        sale = next(s for s in check['sales'] if len(s['quote']['directions']['outbound'])==2)
+        graph = raw['graph']
+        data = dict(intent=payload['intent'],routes=graph,evaluated_at=datetime.fromtimestamp(now,timezone.utc).isoformat(),
+                    flights={ref:dict(revision='flight-1',departure_zone='Europe/Berlin',arrival_zone='Europe/Berlin')
+                             for ref in ('a','b')})
+        data['flights']['a']['departure_zone'] = 'America/New_York'
+        pair = binding(data,refs=('a','b'))
+        for fact in pair['evidence'].values():
+            fact['scope']['party'] = raw['party']
+        packet = deepcopy(template)
+        packet['layout'].update(segments=graph['segments'][1:],journey=['a','b'],observations=[])
+        packet.update(rights={}, rules={}, directions={'a':'outbound','b':'outbound'})
+        context = packet['layout']['context']
+        context['ticket'] = pair['ticket']
+        for key in ('products','flight_revisions','equipment_revisions'):
+            context[key] = {ref:context[key]['leg'] for ref in ('a','b')}
+        for seg in graph['segments'][1:]:
+            ref = seg['id']
+            packet['rules'][ref] = dict(template['rules']['leg'],date=seg['date'])
+            def adapt(fact):
+                fact = deepcopy(fact)
+                fact.update(segment=ref,id=ref+fact['id'])
+                fact['scope'].update(segments=[ref],travel_date=seg['date'])
+                if fact['scope']['ticket']:
+                    fact['scope']['ticket']=pair['ticket']
+                return fact
+            packet['layout']['observations'].extend(adapt(f) for f in template['layout']['observations'])
+            packet['rights'][ref] = [adapt(f) for f in template['rights']['leg']]
+            for seat in packet['rights'][ref][1]['value']['seats'].values():
+                seat.update(status='included',fee_id=None,amount_minor=0)
+        item['evidence'] = {sale['sale_id']:dict(seats=[packet],connections=dict(flights=data['flights'],connections=[pair]))}
+        rows, coverage, horizons = ranking.build(payload,now)
+        self.assertTrue(coverage['complete'])
+        self.assertCountEqual([r['state'] for r in rows], ['conditional','eligible'])
+        for horizon in horizons.values():
+            self.assertEqual(horizon['provisional'],[sale['sale_id']])
+            self.assertFalse(horizon['picks'])
+        with self.assertRaises(ranking.RankingError):
+            ranking._choose(dict(rows=rows,ordering=horizons),dict(snapshot_id='s',offer_id=sale['sale_id'],offer_revision=1),now)
+
+    def test_fresh_fare_cannot_refresh_old_seat_evidence(self):
+        now = 2000000000
+        data = research(now)
+        old = research(now-5*86400)
+        data['searches'][0]['evidence'] = old['searches'][0]['evidence']
+        rows, _, order = ranking.build(data,now)
+        self.assertLess(next(r for r in rows if r['tickets'])['compare_until'],now)
+        self.assertFalse(order['as_observed']['picks'])
+        self.assertFalse(order['current']['picks'])
+
     def test_missing_entitlement_line_cannot_be_promoted(self):
         payload = research(2000000000)
         ticket = payload['searches'][0]['inventory']['observations'][0]['offers'][0]['quote']['tickets'][0]

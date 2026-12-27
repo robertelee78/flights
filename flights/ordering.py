@@ -118,8 +118,14 @@ def _horizon(rows: List[Dict[str, Any]], now: int, name: str,
         else:
             excluded[row["id"]] = reason
 
-    # Every stage reads only this clock's eligible pool. In particular, a stale
-    # primary cannot hold a fresh fallback, or suppress a fresh one-stop quote.
+    # A primary awaiting confirmation or refresh cannot hold a fallback, but
+    # inventory closure alone cannot release the fallback as a firm pick.
+    pending_primary = defaultdict(set)
+    for row in rows:
+        if row['state'] == 'conditional' or (row['state'] == 'eligible' and row['id'] in excluded):
+            for i, fallback in enumerate(row['fallback']):
+                if not fallback:
+                    pending_primary[_comparison(row)].add(i)
     groups = defaultdict(list)
     for row in candidates:
         groups[_comparison(row)].append(row)
@@ -142,7 +148,7 @@ def _horizon(rows: List[Dict[str, Any]], now: int, name: str,
                 if not fallback:
                     continue
                 holders.update(primaries[direction])
-                if not row["primary_closed"][direction]:
+                if not row["primary_closed"][direction] or direction in pending_primary[_comparison(row)]:
                     pending = True
             if holders:
                 suppressed[row["id"]] = "fallback_held"
