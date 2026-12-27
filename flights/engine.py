@@ -184,6 +184,15 @@ def execute(request):
             return expand(payload)
         except DateError as exc:
             raise Invalid(str(exc)) from None
+    if op == 'inventory':
+        from flights.inventory import InventoryError, evaluate
+        try:
+            result = evaluate(payload)
+        except InventoryError as exc:
+            raise Invalid(str(exc)) from None
+        if len(json.dumps(result)) > 240000:
+            raise Invalid('Inventory exceeds the host budget. Split the frozen scope by seller or date pair.')
+        return result
     if op == 'layout':
         from flights.layout import LayoutError, evaluate
         try:
