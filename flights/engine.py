@@ -185,6 +185,12 @@ def execute(request):
             return expand(payload)
         except DateError as exc:
             raise Invalid(str(exc)) from None
+    if op in ('rank', 'results', 'choose'):
+        from flights.ranking import RankingError, execute as ranking
+        try:
+            return ranking(request)
+        except RankingError as exc:
+            raise Invalid(str(exc)) from None
     if op == 'seats':
         from flights.seats import SeatError, evaluate
         try:
