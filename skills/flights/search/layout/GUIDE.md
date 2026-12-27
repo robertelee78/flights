@@ -51,7 +51,7 @@ This operation evaluates sanitized supplied observations only. The session MUST 
 
 ### Input contract
 
-The session MUST supply exactly `segments`, `journey`, `context`, `observations`, `plans`, `now` at payload level. It MUST use nonnegative integer UTC epoch seconds for `now`, `observed_at` and optional `valid_until`; no observation may follow `now` and no validity end may precede its observation. At the validity end evidence is expired. The session MUST use short opaque codes consisting of letters, digits, dots, underscores or hyphens, beginning with a letter or digit, at most 80 characters; route fields retain the route contract's tighter limits. It MUST NOT provide source page text, identities, session URLs or private locators. The installed local envelope is limited to 256 KiB; the session MUST reduce to the selected journey and relevant evidence rather than omit a flight to fit.
+The session MUST supply exactly `segments`, `journey`, `context`, `observations`, `plans`, `now` at payload level. It MUST use nonnegative integer UTC epoch seconds for `now`, `observed_at` and optional `valid_until`; no observation may follow `now` and no validity end may precede its observation. At the validity end evidence is expired. Expiry of newer evidence does not reinstate an older observation it superseded. The session MUST use short opaque codes consisting of letters, digits, dots, underscores or hyphens, beginning with a letter or digit, at most 80 characters; route fields retain the route contract's tighter limits. It MUST NOT provide source page text, identities, session URLs or private locators. The installed local envelope is limited to 256 KiB; the session MUST reduce to the selected journey and relevant evidence rather than omit a flight to fit.
 
 The session MUST supply `context` with exactly these fields:
 
@@ -114,9 +114,11 @@ The session MUST NOT infer a permitted child–adult relationship from adjacency
 
 The session MUST stay within these evaluator bounds: 400 segment observations, 12 journey legs, 32 party members, 1,200 evidence observations, 64 reference plans, and per geometry 150 rows, 6 blocks per row, 12 seats per block, 1,000 seats total, 8,000 edges, 2,000 restrictions, 32 product markers. A bound refusal requires a smaller relevant evidence packet preserving every journey leg and all material conflicts, not a silent truncation of required facts.
 
+The output limit is 240,000 serialized characters. On a size refusal the session MUST split by operating segment, preserving all facts, revisions, restrictions and conflicting plans for that leg. It MUST NOT present the journey as eligible unless every leg passes. A resolved `seat_graph` already incorporates the dated observation; `observed_seat_graph` holds the separate observed geometry only when no verified graph can be produced.
+
 ## What the results mean
 
-The session MUST distinguish successful computation from eligibility. The local envelope's `status: ok` and `authority: local-only` do not mean a flight is compliant, live or bookable. The evaluator result contains `state`, ordered `legs`, retained `observations` and `plans`, `unused_observations`, `inventory: not-checked`, `seat_rights: not-checked` and `authority: supplied_evidence_only`.
+The session MUST distinguish successful computation from eligibility. The local envelope's `status: ok` and `authority: local-only` do not mean a flight is compliant, live or bookable. The evaluator result contains `state`, ordered `legs`, `observation_ids` and `plan_ids` pointing to the supplied evidence, `unused_observations`, `inventory: not-checked`, `seat_rights: not-checked` and `authority: supplied_evidence_only`.
 
 | Result | Required interpretation and next action |
 |---|---|

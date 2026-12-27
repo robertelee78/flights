@@ -229,6 +229,49 @@ class Layout(unittest.TestCase):
         data['observations'].reverse()
         self.assertEqual(reversed_result, evaluate(data))
 
+    def test_expiry_cannot_restore_a_superseded_cabin_or_map(self):
+        for index in (0, 2):
+            data = fixture()
+            newer = deepcopy(data['observations'][index])
+            newer.update(id='newer', observed_at=NOW-1, valid_until=NOW)
+            if index == 0:
+                newer['value'] = sold('economy', seat_type='standard')
+            else:
+                newer['value']['geometry'] = geometry(True)
+            data['observations'].append(newer)
+            result = evaluate(data)
+            leg = result['legs'][0]
+            self.assertEqual(result['state'], 'conditional')
+            self.assertIn({'id':'newer', 'reason':'expired'}, result['unused_observations'])
+            self.assertIn({'id':newer['kind'], 'reason':'superseded'}, result['unused_observations'])
+            self.assertFalse(leg['features'])
+            if index == 0:
+                self.assertIsNone(leg['sold'])
+            else:
+                self.assertIsNone(leg['configuration'])
+
+    def test_four_widebody_maps_fit_host_and_oversized_graph_refuses_explicitly(self):
+        data = fixture()
+        rows = [dict(number=n, cabin='business', blocks=[[f'{n}A'], [f'{n}D',f'{n}G'], [f'{n}K']])
+                for n in range(1,83)]
+        data['plans'][0]['geometry'] = data['observations'][2]['value']['geometry'] = dict(rows=rows)
+        for i in range(1,4):
+            ref = f'leg-{i}'
+            data['segments'].append(segment(ref, operating=f'XX10{i+1}'))
+            data['journey'].append(ref)
+            for name in ('products','flight_revisions','equipment_revisions'):
+                data['context'][name][ref] = data['context'][name]['leg']
+            for obs in data['observations'][:3]:
+                data['observations'].append(dict(obs, id=f"{obs['id']}-{i}", segment=ref,
+                                                 scope=dict(obs['scope'], segments=[ref])))
+        result = evaluate(data)
+        self.assertEqual([leg['seat_count_by_cabin']['business'] for leg in result['legs']], [328]*4)
+        self.assertLess(len(json.dumps(result)), 240000)
+        for row in rows:
+            row['blocks'] = [[f"{row['number']}{letter}" for letter in 'ABCDEFGHJK']]
+        with self.assertRaisesRegex(LayoutError, 'Split by operating segment'):
+            evaluate(data)
+
     def test_generic_equipment_can_be_completed_by_authoritative_subtype(self):
         data = fixture()
         data['observations'][1]['value']['subtype'] = None

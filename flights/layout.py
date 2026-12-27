@@ -216,7 +216,7 @@ def _observation(value, context, segments, aliases, now):
              value['confidence'], value.get('valid_until'), value.get('reason'))
     except QuoteError:
         raise LayoutError('Invalid typed layout fact.') from None
-    expired = _stamp(value, now)
+    _stamp(value, now)
     evaluated = value
     if value['value'] is None:
         _require(value['confidence'] in ('unknown', 'conflicting'))
@@ -246,12 +246,10 @@ def _observation(value, context, segments, aliases, now):
     allowed = {'cabin': {'seller'}, 'equipment': {'seller', 'operator'}, 'seat_map': {'seller', 'operator'}}
     if reason is None and value['source_kind'] not in allowed[value['kind']]:
         reason = 'non-authoritative-source'
-    if reason is None and expired:
-        reason = 'expired'
     return segment, reason, evaluated
 
 
-def _latest(observations, aliases):
+def _latest(observations, aliases, now):
     """Replace only older observations of the same authority and exact scope."""
     groups = {}
     for observation in observations:
@@ -263,10 +261,12 @@ def _latest(observations, aliases):
     for group in groups.values():
         newest = max(item['observed_at'] for item in group)
         for item in group:
-            if item['observed_at'] == newest:
-                current.append(item)
-            else:
+            if item['observed_at'] != newest:
                 unused.append(dict(id=item['id'], reason='superseded'))
+            elif item.get('valid_until') is not None and now >= item['valid_until']:
+                unused.append(dict(id=item['id'], reason='expired'))
+            else:
+                current.append(item)
     return sorted(current, key=lambda item: item['id']), unused
 
 
@@ -372,7 +372,7 @@ def evaluate(payload):
     legs = []
     for ref in journey:
         segment = segments[ref]
-        current, superseded = _latest(observations[ref], aliases)
+        current, superseded = _latest(observations[ref], aliases, now)
         unused.extend(superseded)
         grouped = {kind: [item for item in current if item['kind'] == kind] for kind in ('cabin', 'equipment', 'seat_map')}
         sold, cabin_conflict = _resolved(grouped['cabin'])
@@ -399,7 +399,7 @@ def evaluate(payload):
         if seat_map:
             alternatives = [plan for plan in possible if _compatible(plan, seat_map)
                             and _matches(geometries[plan['id']], observed_geometry)]
-        else:
+        elif equipment and any(equipment.values()):
             alternatives = possible
         layout_state = 'unknown'
         if equipment_conflict or map_conflict:
@@ -417,7 +417,7 @@ def evaluate(payload):
             reasons.append('dated-layout-unverified')
         chosen = alternatives[0] if layout_state == 'verified' else None
         features = dict(chosen['features'].get(sold['cabin'], {})) if chosen and sold else {}
-        if chosen and sold and sold['cabin'] not in {row['cabin'] for row in geometries[chosen['id']]['rows']}:
+        if chosen and sold and sold['cabin'] != 'unknown' and sold['cabin'] not in {row['cabin'] for row in geometries[chosen['id']]['rows']}:
             layout_state, chosen, features = 'conflicting', None, {}
             reasons.append('sold-cabin-not-in-layout')
         if chosen and sold and sold['seat_type'] and features.get('seat_type') and sold['seat_type'] != features['seat_type']:
@@ -435,7 +435,7 @@ def evaluate(payload):
                          state=state, cabin_state=cabin_state, sold=sold, equipment=equipment, layout_state=layout_state,
                          configuration=chosen['configuration'] if chosen else None,
                          alternatives=sorted(plan['id'] for plan in alternatives), features=features, seat_graph=graph,
-                         observed_seat_graph=observed_geometry, cabin_count=len(cabin_counts) if graph else None,
+                         observed_seat_graph=None if graph else observed_geometry, cabin_count=len(cabin_counts) if graph else None,
                          seat_count_by_cabin=cabin_counts,
                          reasons=sorted(set(reasons)), evidence=[item['id'] for item in current],
                          plan_evidence=[chosen['id']] if chosen else [],
@@ -443,7 +443,9 @@ def evaluate(payload):
                                                      + ([now-chosen['observed_at']] if chosen else [0]))))
     state = 'rejected' if any(leg['state'] == 'rejected' for leg in legs) else (
         'conditional' if any(leg['state'] == 'conditional' for leg in legs) else 'eligible')
-    return dict(state=state, legs=legs, observations=sorted(payload['observations'], key=lambda item: item['id']),
-                plans=sorted(payload['plans'], key=lambda item: item['id']),
-                unused_observations=sorted(unused, key=lambda item: item['id']),
-                inventory='not-checked', seat_rights='not-checked', authority='supplied_evidence_only')
+    result = dict(state=state, legs=legs, observation_ids=sorted(seen), plan_ids=sorted(plans),
+                  unused_observations=sorted(unused, key=lambda item: item['id']),
+                  inventory='not-checked', seat_rights='not-checked', authority='supplied_evidence_only')
+    _require(len(json.dumps(result)) <= 240000,
+             'Layout exceeds the host budget. Split by operating segment, retaining each leg and all its evidence.')
+    return result
