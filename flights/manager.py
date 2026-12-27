@@ -412,6 +412,9 @@ def main(argv):
                 from flights.host import launch
                 return launch(argv[1:]) or 0
             raise Refusal('flights local takes one JSON request on stdin')
+        elif argv[:1] == ['capabilities']:
+            from flights.capabilities import main as capabilities
+            return capabilities(argv[1:])
         elif argv == ['browser']:
             return controlled_browser()
         elif argv == ['version']:
@@ -419,7 +422,8 @@ def main(argv):
         elif argv in ([], ['help'], ['--help']):
             print('Usage: flights version | update [--check] [--no-guidance] [--verbose] | help\n'
                   '       flights status [--json] | doctor [--json] | setup COMPONENT | uninstall\n'
-                  '       flights local < request.json | session | browser | preferences {view,apply,correct,revoke,forget}')
+                  '       flights local < request.json | session | browser | preferences {view,apply,correct,revoke,forget}\n'
+                  '       flights capabilities [status|disable|enable] [--json]')
         elif argv[0] in ('status', 'doctor', 'setup', 'uninstall'):
             from flights.lifecycle import main as lifecycle
             return lifecycle(argv)

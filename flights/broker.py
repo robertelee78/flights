@@ -15,6 +15,9 @@ import sys
 import time
 
 from flights.private import dialog
+from flights.capabilities import Matrix, SITE, fixture_context
+from flights.manager import Refusal
+import sqlite3
 
 EXTENSION_ID = 'ncaofbaljlkhhciigcdmdpijineiegcj'
 EXTENSION_ORIGIN = 'chrome-extension://' + EXTENSION_ID + '/'
@@ -71,8 +74,9 @@ class Broker:
         self.clock = clock
         self.tab = None
         self.state = 'stopped'
-        self.disabled_file = self.data / 'controlled-site.disabled'
-        self.enabled = not self.disabled_file.exists()
+        self.matrix = Matrix(self.data)
+        self.context = fixture_context()
+        self.enabled, self.generation = self.matrix.switch()
         self.grant = None
         self.pending = None
         self.records = []
@@ -92,14 +96,15 @@ class Broker:
         return {'status': 'detached', 'reason': reason, 'state': state}
 
     def _scope(self, msg):
-        if (not self.enabled or self.disabled_file.exists()
+        if (not self.enabled or self.matrix.switch() != (True,self.generation)
                 or self.grant is None or self.clock() >= self.grant['until']
                 or msg.get('grant') != self.grant['token'] or msg.get('tab') != self.tab
                 or msg.get('url') != FIXTURE_URL or msg.get('revision') != 'r1'):
             raise Denied('grant_denied')
 
     def _activate(self, msg):
-        if not self.enabled or self.disabled_file.exists():
+        self.enabled, self.generation = self.matrix.switch()
+        if not self.enabled:
             raise Denied('site_disabled')
         if (type(msg['tab']) is not int or msg['tab'] < 1 or msg['url'] != FIXTURE_URL
                 or msg['version'] != VERSION):
@@ -117,6 +122,8 @@ class Broker:
                         'Reversible window-seat edit only. No holds, terms, Continue or purchases.\n'
                         'Resume confirms the anonymous synthetic account and exact selection.') is None:
             return self.detach('activation_cancelled')
+        if self.matrix.switch() != (True,self.generation) or self.context != fixture_context():
+            raise Denied('grant_denied')
         self.data.mkdir(mode=0o700, parents=True, exist_ok=True)
         if not resume:
             try:
@@ -150,10 +157,15 @@ class Broker:
         self.pending = None  # A timeout, mismatch or duplicate can never replay a click.
         if not step or msg['step'] != step['nonce'] or self.clock() >= step['until']:
             raise Denied('step_denied')
-        observation = _snapshot(msg['snapshot'])
         expected = self.state if step['action'] == 'read' else ACTIONS[step['action']][1]
-        if observation['state'] != expected:
-            raise Denied('postcondition_failed')
+        try:
+            observation = _snapshot(msg['snapshot'])
+            if observation['state'] != expected:
+                raise Denied('postcondition_failed')
+        except Denied as exc:
+            self.matrix.observe(self.context, step['action'], 'blocked', str(exc), generation=self.generation)
+            raise
+        self.matrix.observe(self.context, step['action'], 'observed', 'postcondition_verified', generation=self.generation)
         self.state = expected
         if expected == 'review':
             self._record('observed', 'last_nonbinding_review')
@@ -175,6 +187,10 @@ class Broker:
             }
             if op not in fields or msg.keys() != fields[op] | {'schema', 'operation'}:
                 raise Denied('operation_denied')
+            enabled, generation = self.matrix.switch()
+            if not enabled or generation != self.generation or self.context != fixture_context():
+                self.detach('scope_changed')
+            self.enabled = enabled
             if op == 'activate':
                 result = self._activate(msg)
             elif op == 'action':
@@ -196,11 +212,11 @@ class Broker:
             else:
                 if op == 'disable':
                     self.data.mkdir(mode=0o700, parents=True, exist_ok=True)
-                    self.disabled_file.touch(mode=0o600, exist_ok=True)
+                    self.matrix.set_enabled(SITE,False)
                     self.enabled = False
                 result = self.detach(op, state='user_control' if op == 'user_control' else 'stopped')
             return dict(schema=PROTOCOL, **result)
-        except (Denied, TypeError, KeyError, ValueError) as exc:
+        except (Denied, TypeError, KeyError, ValueError, OSError, sqlite3.Error, Refusal) as exc:
             reason = str(exc) if isinstance(exc, Denied) else 'malformed_message'
             self.detach(reason)
             self._record('blocked', reason)
