@@ -13,6 +13,7 @@ A session MUST open the destination in the second column for the observed situat
 | Situation | Open |
 |---|---|
 | Version, revision or source is unclear | [Installation identity](version/GUIDE.md) |
+| The operator requests an update check or refresh | [Update](update/GUIDE.md) |
 
 ## Rules for the whole domain
 

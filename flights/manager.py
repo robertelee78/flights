@@ -47,7 +47,7 @@ def state_dir():
 
 
 def git(root, *args):
-    return subprocess.run(['git', '-C', root, *args], check=True, text=True,
+    return subprocess.run(['git', '--no-optional-locks', '-C', root, *args], check=True, text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.strip()
 
 
@@ -93,6 +93,40 @@ def save(path, value):
     atomic(path, (json.dumps(value, sort_keys=True, indent=2)+'\n').encode())
 
 
+def receipt_anchor(root):
+    return state_dir() / ('receipt-' + hashlib.sha256(os.fsencode(root)).hexdigest())
+
+
+def write_receipt(root, info):
+    """Bind the complete enrollment, not just the upstream URL."""
+    receipt = root / MANAGED
+    save(receipt, info)
+    atomic(receipt_anchor(root), hashlib.sha256(receipt.read_bytes()).hexdigest().encode())
+
+
+def load_receipt(root=ROOT):
+    path = root / MANAGED
+    anchor = receipt_anchor(root)
+    if not path.is_file() or path.is_symlink() or (root/'.git').is_symlink():
+        raise Refusal('not a managed flights checkout; use the one-line installer')
+    try:
+        content = path.read_bytes()
+        if anchor.is_symlink() or anchor.read_text() != hashlib.sha256(content).hexdigest():
+            raise Refusal('managed receipt changed; inspect enrollment before continuing')
+        info = json.loads(content)
+        if (info['schema'] != 'flights/install-v1' or info['source'] != str(root)
+                or info['remote'] != 'origin' or info['url'] != ORIGIN or info['branch'] != 'main'
+                or info['mode'] not in {'link', 'copy'} or not info['targets']
+                or not isinstance(info['integrations'],dict) or info['dirty'] is not False):
+            raise Refusal('invalid managed checkout identity')
+        for p in info['targets'] + info['guidance'] + ([info['cli']] if info['cli'] else []):
+            if not Path(p).is_absolute() or Path(p).parent.resolve() != Path(p).parent:
+                raise Refusal('managed destination moved')
+        return info
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        raise Refusal('unreadable managed installation receipt or ownership record') from exc
+
+
 @contextmanager
 def mutation_lock():
     state = state_dir()
@@ -107,7 +141,7 @@ def mutation_lock():
         lock.truncate()
         lock.write(f'{os.getpid()} {time.time_ns()}\n')
         lock.flush()
-        yield
+        yield lock
 
 
 def targets(args):
@@ -210,25 +244,33 @@ def activate(info, changes):
                 else:
                     shutil.move(path, backup)
                 print('backup', backup)
-            previous.append((path, backup))
-            if mode == 'copy':
+            if mode == 'guidance':
+                atomic(path, source)
+                previous.append((path, backup))
+            elif mode == 'copy':
+                previous.append((path, backup))
                 shutil.copytree(source, path, ignore=shutil.ignore_patterns('__pycache__','*.pyc','*.pyo',RECEIPT))
                 save(path/RECEIPT, copy_receipt(info))
             elif mode == 'link':
+                previous.append((path, backup))
                 path.symlink_to(source)
-            else:
-                atomic(path, source)
             print('install', path)
         if preflight(info):
             raise Refusal('installation readback differs')
     except BaseException:
+        failed = []
         for path, backup in reversed(previous):
-            if not path.is_symlink() and path.is_dir():
-                shutil.rmtree(path)
-            else:
-                path.unlink(missing_ok=True)
-            if backup:
-                shutil.move(backup,path)
+            try:
+                if not path.is_symlink() and path.is_dir():
+                    shutil.rmtree(path)
+                else:
+                    path.unlink(missing_ok=True)
+                if backup:
+                    shutil.move(backup, path)
+            except OSError:
+                failed.append(str(backup or path))
+        if failed:
+            raise Refusal('restore these installation backups manually: '+', '.join(failed))
         raise
 
 
@@ -250,6 +292,9 @@ def install(argv):
         raise Refusal('FLIGHTS_GUIDANCE must be 0 or 1')
     managed = args.source is None
     root = managed_root().resolve() if managed else args.source.resolve()
+    if managed and root == ROOT and not argv:
+        from flights.update import update
+        return update([])
     with mutation_lock():
         problems = validate(ROOT/'skills/flights')
         if problems:
@@ -261,7 +306,7 @@ def install(argv):
             if git(ROOT,'config','--get','remote.origin.url')!=ORIGIN or git(ROOT,'branch','--show-current')!='main' or ident['dirty']:
                 raise Refusal('unexpected managed checkout, origin, branch or local changes')
             if root == ROOT:
-                old = json.loads((root/MANAGED).read_text())
+                old = load_receipt(root)
                 if any(old.get(k)!=v for k,v in ident.items()) or old.get('url')!=ORIGIN:
                     raise Refusal('managed receipt mismatch')
             elif os.path.lexists(root):
@@ -282,13 +327,15 @@ def install(argv):
             ROOT.rename(root)
         try:
             if managed and new_checkout:
-                save(root/MANAGED,info)
+                write_receipt(root, info)
             activate(info,changes)
         except BaseException:
             if new_checkout:
+                receipt_anchor(root).unlink(missing_ok=True)
                 root.rename(ROOT)
             raise
-        print(f"flights {info['version']} {info['mode']} from {root} at {info['revision']} ({'dirty' if info['dirty'] else 'clean'}); digest {info['digest']}")
+        channel = 'managed' if managed else 'development'
+        print(f"flights {info['version']} {channel} {info['mode']} from {root} at {info['revision']} ({'dirty' if info['dirty'] else 'clean'}); digest {info['digest']}")
         if changes:
             print('Restart running agent sessions to refresh skill discovery.')
         if info['cli'] and str(Path(info['cli']).parent) not in os.get_exec_path():
@@ -297,12 +344,19 @@ def install(argv):
 
 def main(argv):
     try:
+        if argv[:1] != ['update'] and argv != ['_install']:
+            from flights.update import pending_update
+            if pending_update():
+                raise Refusal('interrupted update; run flights update to recover')
         if argv[:1] == ['_install']:
-            install(argv[1:])
+            return install(argv[1:]) or 0
+        elif argv[:1] == ['update']:
+            from flights.update import update
+            return update(argv[1:]) or 0
         elif argv == ['version']:
             print(json.dumps(identity(ROOT), sort_keys=True))
         elif argv in ([], ['help'], ['--help']):
-            print('Usage: flights version | help')
+            print('Usage: flights version | update [--check] [--no-guidance] [--verbose] | help')
         else:
             raise Refusal('unknown command; run flights help')
         return 0
