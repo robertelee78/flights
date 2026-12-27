@@ -102,6 +102,23 @@ class InstalledHost(unittest.TestCase):
         self.assertFalse(registration.exists())
         self.assertTrue(asset.exists())
 
+    def test_uninstall_enrolled_checkout_with_or_without_runtime(self):
+        self.origin()
+        path = self.env['PATH']
+        for with_host in (True, False):
+            self.env['PATH'] = path
+            self.bootstrap('--presets','agents')
+            confirm = ('from flights import lifecycle; '
+                       'lifecycle._confirm=lambda title, detail: True; ')
+            self.installed_python(confirm + "sys.exit(manager.main(['setup','host']))")
+            self.assertTrue((self.managed / host.RECORD).is_file())
+            if not with_host:
+                self.env['PATH'] = '/usr/bin:/bin'
+            output = self.installed_python(confirm + "sys.exit(manager.main(['uninstall']))")
+            self.assertIn('removed managed checkout', output)
+            self.assertFalse(self.managed.exists())
+            self.assertFalse(os.path.lexists(self.bin))
+
     def test_changed_omp_and_unapproved_flags_are_denied(self):
         self.enroll()
         self.cmd(self.bin, 'session', '--extension', '/untrusted.mjs', code=2)

@@ -230,6 +230,11 @@ def check(root, receipt):
              'remedy': '' if ok else REMEDY, 'optional': False}]
 
 
+def removal_preview(root, receipt):
+    _record(Path(root).resolve(), receipt)
+    return {'registration': RECORD, 'action': 'remove owned host registration'}
+
+
 def remove(root, receipt):
     root = Path(root).resolve()
     _record(root, receipt)

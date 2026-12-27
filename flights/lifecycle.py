@@ -17,13 +17,10 @@ import shutil
 import subprocess
 import sys
 
-from flights import manager
+from flights import host, manager
 
-# Component owners explicitly add their hook here when the capability ships.
-INTEGRATIONS = {}
-if sys.version_info >= (3, 12):
-    from flights import host
-    INTEGRATIONS['host'] = host
+# Removal must remain available after a runtime downgrade.
+INTEGRATIONS = {'host': host}
 COMPONENTS = ('host', 'browser', 'scheduler')
 
 
@@ -230,6 +227,11 @@ def _owned_checkout(root, info):
         allowed = {'HEAD', 'config', 'description', 'hooks', 'info', 'objects', 'refs',
                    'logs', 'index', 'packed-refs', 'flights-install.json', 'FETCH_HEAD',
                    'ORIG_HEAD', 'COMMIT_EDITMSG', 'branches'}
+        for receipt in info['integrations'].values():
+            for relative in receipt['paths']:
+                path = Path(relative)
+                if path.parent == Path('.git') and relative in receipt['ownership'] and (root/path).is_file():
+                    allowed.add(path.name)
         if any(p.name not in allowed for p in metadata.iterdir()):
             return False
         if any(p.name != 'exclude' for p in (metadata / 'info').iterdir()):
@@ -249,7 +251,7 @@ def _removal_plan(info):
         if hook is None:
             raise manager.Refusal('cannot remove unrecognized integration: ' + name)
         _integration_receipt(receipt)
-        plan.append(('integration', name, str(hook.preview(root, receipt))))
+        plan.append(('integration', name, str(hook.removal_preview(root, receipt))))
     for target in info['targets']:
         p = Path(target)
         owned = _owned_copy(p, info) if info['mode'] == 'copy' else manager.same_link(p, root/'skills/flights')
@@ -308,7 +310,7 @@ def _uninstall():
             else:
                 continue
             print('removed:', name)
-        if any(item[0] == 'checkout' for item in plan):
+        if any(item[0] == 'checkout' for item in plan) and _owned_checkout(manager.ROOT, info):
             shutil.rmtree(manager.ROOT)
             manager.receipt_anchor(manager.ROOT).unlink(missing_ok=True)
             print('removed managed checkout:', manager.ROOT)

@@ -131,7 +131,7 @@ export default function flights(pi) {
     const z = pi.zod;
     const guideSchema = z.object({ path: z.string(), from: z.string().optional() }).strict();
     const localSchema = z.object({ schema: z.literal('flights/v1'), operation: z.enum(OPERATIONS),
-        request_id: z.string(), run_id: z.string(), revision: z.number().int().min(1), payload: z.unknown() }).strict();
+        request_id: z.string(), run_id: z.string(), revision: z.number().int().min(1), payload: z.record(z.string(), z.unknown()) }).strict();
     function tool(name, parameters, execute) {
         pi.registerTool({ name, label: name, description: name === 'flights_guide'
             ? 'Read one linked installed flights guide. Start with path SKILL.md; then supply the loaded referring guide as from.'
