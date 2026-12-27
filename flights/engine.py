@@ -150,8 +150,20 @@ def research(request):
         _public_text(payload.get('policy_revision'), r'[a-zA-Z0-9_.:-]{1,64}')
     try:
         with Storage() as store:
-            return Ledger(store).execute(op, request['request_id'], request['run_id'],
-                                         request['revision'], payload)
+            ledger = Ledger(store)
+            if op == 'plan' and payload['policy_revision'].startswith('preferences-'):
+                from flights.intent import Preferences
+                # Existing plans are immutable, including after revocation.
+                # The ledger still verifies every byte of a replay.
+                prior = store.connection.execute(
+                    'SELECT 1 FROM ledger_plans WHERE run_id=? AND revision=?',
+                    (request['run_id'], request['revision'])).fetchone()
+                if not prior:
+                    proposed = payload['request'].get('policy')
+                    if not proposed or proposed != Preferences(store).snapshot():
+                        raise Invalid('No matching active preference revision. Resolve the trip again.')
+            return ledger.execute(op, request['request_id'], request['run_id'],
+                                  request['revision'], payload)
     except LedgerError as exc:
         raise Invalid(str(exc)) from None
 

@@ -151,8 +151,10 @@ def _rules(value, *, revision, trip=False, proposal=False):
             raise IntentError('Policy rule IDs must be unique.')
         seen.add(rule_id)
         field = _choice(rule['field'], set(DEFAULTS))
-        source = 'trip' if trip else 'approved_default'
-        reason = 'explicit_trip' if trip else 'approved_preference'
+        # A revision label is not proof of a gesture. Only the private store
+        # knows which saved revision is currently active.
+        source = 'trip' if trip else 'supplied'
+        reason = 'explicit_trip' if trip else 'supplied_rule'
         if not proposal and not trip:
             if (rule.get('source', source) != source or rule.get('version', revision) != revision
                     or rule.get('reason', reason) != reason):

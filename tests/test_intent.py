@@ -113,7 +113,7 @@ class IntentTests(unittest.TestCase):
         self.assertEqual(result['effective_policy']['airports']['DDD']['outbound']['fallback_tier'], 'primary')
         provenance = next(p for p in result['provenance'] if p['field'] == 'same_operator' and p['airport'] == 'CCC')
         self.assertEqual((provenance['id'], provenance['source'], provenance['version']),
-                         ('hub-carrier', 'approved_default', 'synthetic-r1'))
+                         ('hub-carrier', 'supplied', 'synthetic-r1'))
 
     def test_explicit_trip_precedence_and_hard_over_soft(self):
         snapshot = policy(rule('connection_min_minutes', 180),

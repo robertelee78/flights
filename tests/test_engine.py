@@ -49,6 +49,33 @@ class Engine(unittest.TestCase):
         self.invoke('plan','forged',plan,code=2,revision=2)
         self.invoke('preferences','no',{'approved':True},code=2)
 
+    @unittest.skipUnless(sys.platform=='darwin', 'encrypted macOS volume required')
+    def test_unapproved_and_revoked_policy_cannot_start_new_plans(self):
+        from test_intent import request, rule
+        rules = [rule('ranking', 'fastest')]
+        proposal = {'request':request(),'policy':{'revision':'preferences-declined','rules':rules}}
+        unapproved = self.invoke('intent','proposed',proposal)
+        self.assertEqual(unapproved['policy']['rules'][0]['source'],'supplied')
+        def plan(snapshot):
+            return dict(request={'origin':'AAA','destination':'BBB'},policy_revision=snapshot['policy']['revision'],
+                        tasks=[],resolved_intent=snapshot)
+        self.invoke('plan','declined',plan(unapproved),code=2)
+        script = """import sys
+sys.path.insert(0,sys.argv[1])
+from flights import intent
+intent.private.dialog = lambda *_: {}
+raise SystemExit(intent.preferences(sys.argv[2:]))
+"""
+        def operator(verb, payload=None):
+            return json.loads(self.cmd(sys.executable,'-IB','-c',script,self.managed,verb,stdin=json.dumps(payload)))
+        operator('correct',{'rules':rules})
+        snapshot = operator('apply',{'request':request()})
+        started = self.invoke('plan','accepted',plan(snapshot))
+        for verb in ('revoke','forget'):
+            operator(verb)
+            self.assertEqual(started,self.invoke('plan','accepted',plan(snapshot)))
+            self.invoke('plan',verb,plan(snapshot),code=2,revision=2)
+
     def test_guide_graph_and_no_authority(self):
         leaf = 'plan/research/GUIDE.md'
         self.assertEqual(self.invoke('guide','a',{'path':'SKILL.md'})['path'], 'SKILL.md')
