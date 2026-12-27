@@ -2,7 +2,7 @@
 name: flights
 description: Use for flight planning, public schedule and fare searches, comparing supplied fares, resuming local research, checking a connection or diagnosing installed flight capabilities.
 metadata:
-  version: 0.2.0-dev.2
+  version: 0.2.0-dev.3
 ---
 # Flights
 
@@ -37,6 +37,7 @@ A session MUST open the destination named in the second column for the situation
 | The operator wants to remove the installation | [Remove](access/remove/GUIDE.md) |
 | The traveler wants a live search, dated schedule, flight board, airline page or published tariff | [Read a public source](search/public/GUIDE.md) |
 | Supplied schedules or through results need matching into dated routes | [Enumerate routes](search/routes/GUIDE.md) |
+| An overnight connection needs a room, rest window or ground transfer check | [Overnight rest](search/rest/GUIDE.md) |
 | The traveler has search evidence but the question is unclear | [Search](search/GUIDE.md) |
 | A seller total, seat fee or change in price needs explaining | [Fare reconciliation](search/fares/GUIDE.md) |
 | The traveler wants to record, resume or compare a set of supplied options | [Local research](plan/research/GUIDE.md) |

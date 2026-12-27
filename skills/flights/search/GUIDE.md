@@ -14,6 +14,7 @@ A session MUST open the file in the second column for the observed situation.
 |---|---|
 | A public site or airport board needs checking | [Read a public source](public/GUIDE.md) |
 | Dated timetables and through results need combining | [Enumerate routes](routes/GUIDE.md) |
+| An overnight room, transfer cost or usable rest window needs checking | [Overnight rest](rest/GUIDE.md) |
 | A total, ticket partition or fee needs checking | [Fare reconciliation](fares/GUIDE.md) |
 
 ## Rules for the whole domain
