@@ -76,6 +76,26 @@ raise SystemExit(intent.preferences(sys.argv[2:]))
             self.assertEqual(started,self.invoke('plan','accepted',plan(snapshot)))
             self.invoke('plan',verb,plan(snapshot),code=2,revision=2)
 
+    @unittest.skipUnless(sys.platform=='darwin', 'encrypted macOS volume required')
+    def test_mixed_plan_and_schedule_resume_in_intent_bound_ledger(self):
+        from test_inventory import scope
+        from test_intent import request
+        data = scope()
+        data['party'] = ['traveler-a']
+        data['cabin_plans'] = [{'id':'preferred','outbound':'first_business','return':'business'}]
+        graph = data['graph']
+        snapshot = self.invoke('intent','intent',{'request':request(origin=graph['origin'], destination=graph['destination'],
+            outbound_date=graph['outbound'],return_date=graph['return_date'])})
+        inventory = self.invoke('inventory','search',data)
+        tasks = [r['identity'] for r in inventory['resume']]
+        self.assertEqual({t['cabin'] for t in tasks}, {'schedule','first_business'})
+        plan = dict(request={k:graph[k] for k in ('origin','destination')}, tasks=tasks,
+                    resolved_intent=snapshot, policy_revision=snapshot['policy']['revision'])
+        created = self.invoke('plan','resume', plan)
+        self.assertEqual(created['task_count'], inventory['coverage']['missing'])
+        next(t for t in tasks if t['journey_shape']=='schedule')['cabin'] = 'business'
+        self.invoke('plan','bad-resume',plan,code=2,revision=2)
+
     def test_guide_graph_and_no_authority(self):
         leaf = 'plan/research/GUIDE.md'
         self.assertEqual(self.invoke('guide','a',{'path':'SKILL.md'})['path'], 'SKILL.md')

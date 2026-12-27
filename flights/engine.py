@@ -135,8 +135,9 @@ def research(request):
                 raise Invalid('The route or policy revision differs from the trip snapshot.')
             members = sorted(m['traveler_ref'] for m in trip['party'])
             for task in payload.get('tasks', []):
+                cabins = ('schedule',) if task['journey_shape'] == 'schedule' else ('first', 'business', 'first_business')
                 if (sorted(task['party']) != members or task.get('market') != trip['point_of_sale']
-                        or task.get('cabin') not in ('first','business')):
+                        or task.get('cabin') not in cabins):
                     raise Invalid('Task party, point of sale or cabin does not match this trip.')
             payload = {k:v for k,v in payload.items() if k != 'resolved_intent'}
             payload['request'] = effective

@@ -217,10 +217,17 @@ def _branches(payload, segments, routes, hubs, return_days, combinations):
         branch_id = _key('branch-', data)
         _require(len(branches) < 2000 or branch_id in branches)
         # Reuse the ledger's exact task identity validator; no second queue schema.
-        identity = ledger_identity(dict(source='.'.join(data['sellers']) if data['kind'] == 'inventory' else data['source'],
-                                        market=payload['market'], date_pair=data['date_pair'],
+        source = data.get('source')
+        cabin = 'schedule'
+        if data['kind'] == 'inventory':
+            source = '.'.join(data['sellers'])
+            if len(source) > 64:
+                source = _key('sellers-', data['sellers'])
+            modes = set(data['cabins'].values())
+            cabin = next(iter(modes)) if len(modes) == 1 else 'first_business'
+        identity = ledger_identity(dict(source=source, market=payload['market'], date_pair=data['date_pair'],
                                         journey_shape=data.get('ticket_shape', 'schedule'), party=payload['party'],
-                                        cabin=data.get('cabin_plan', 'schedule'), query_variant=branch_id))
+                                        cabin=cabin, query_variant=branch_id))
         branches[branch_id] = dict(data, branch_id=branch_id, task_identity=identity)
 
     days = [('outbound', payload['graph']['outbound'])] + [('return', d) for d in return_days]
@@ -277,7 +284,7 @@ def _sale(offer, branch, segments, routes, payload, obs):
     result = evaluate_quote(quote, now=payload['now'])
     expected = {d: routes[r]['segments'] if r else [] for d, r in branch['routes'].items()}
     _require(set(quote['directions']) == set(expected))
-    _require(all([s['id'] for s in quote['directions'][d]] == expected[d] for d in expected))
+    _require(all([segments[s['id']]['id'] for s in quote['directions'][d]] == expected[d] for d in expected))
     _require(quote['market'] == payload['market'])
     _require(all(payload['frozen_at'] <= t['observed_at'] <= obs['observed_at'] for t in quote['tickets']))
     tickets = quote['tickets']
@@ -286,7 +293,7 @@ def _sale(offer, branch, segments, routes, payload, obs):
     else:
         _require(len(tickets) == len(expected))
         for direction, seller in zip(('outbound', 'return'), branch['sellers']):
-            matches = [t for t in tickets if t['segments'] == expected[direction]]
+            matches = [t for t in tickets if [segments[ref]['id'] for ref in t['segments']] == expected[direction]]
             _require(len(matches) == 1 and matches[0]['seller'] == seller)
     hard, gaps = [], list(result['reasons'])
     if not obs['confirmed'] or not obs.get('party_confirmed'):
@@ -346,6 +353,13 @@ def _evaluate(payload):
     payload = dict(payload, party=party)
     segments, routes, hubs, return_days, combinations = _scope(payload)
     branches, sources, holes = _branches(payload, segments, routes, hubs, return_days, combinations)
+    # Seller observations keep their original IDs, including fee and ticket
+    # references. Resolve those IDs only at the physical-flight join.
+    by_observation = {}
+    for segment in segments.values():
+        for observation in segment['observations']:
+            existing = by_observation.setdefault(observation['id'], segment)
+            _require(_physical(existing) == _physical(segment))
     observations = _observations(payload['observations'], branches, payload['frozen_at'], payload['now'])
     discovery = {}
     for lead in _items(payload.get('discovery', []), 40):
@@ -389,7 +403,7 @@ def _evaluate(payload):
                 if obs['outcome'] == 'no_match':
                     _require(not obs.get('offers'))
                 for offer in obs.get('offers', []):
-                    row = _sale(offer, branch, segments, routes, payload, obs)
+                    row = _sale(offer, branch, by_observation, routes, payload, obs)
                     if outcome in ('stale', 'failed', 'blocked', 'cancelled', 'not_on_sale', 'pending'):
                         row = dict(row, state='stale' if outcome != 'pending' else 'unresolved', total_minor=None,
                                    reasons=sorted(set(row['reasons'] + ['search_' + outcome])))

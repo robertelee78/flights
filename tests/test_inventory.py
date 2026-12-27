@@ -206,6 +206,20 @@ class InventoryTests(unittest.TestCase):
             self.assertIsNone(result['sales'][0]['total_minor'])
             self.assertEqual(result['coverage']['missing_branch_ids'], [branch['branch_id']])
 
+    def test_earlier_sorting_alias_preserves_offer_and_resume_identity(self):
+        for shape, sellers in [('round_trip', ['XX']), ('directional', ['XX', 'YY'])]:
+            value = scope()
+            receipt = complete(value)
+            branch = select_branch(receipt, shape=shape, sellers=sellers)
+            offer = offer_for(value, receipt, branch)
+            attach(value, branch, offer)
+            before = evaluate(value)
+            value['graph']['segments'].append(dict(value['graph']['segments'][1], id='14', marketed=['ZZ444']))
+            after = evaluate(value)
+            self.assertEqual(before['coverage']['denominator_id'], after['coverage']['denominator_id'])
+            self.assertEqual(after['sales'], before['sales'])
+            self.assertEqual(after['resume'], [])
+
     def test_sale_identity_preserves_marketing_brand_booking_and_boundaries(self):
         value = scope()
         receipt = evaluate(value)
