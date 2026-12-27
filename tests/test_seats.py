@@ -108,6 +108,42 @@ class PartySeats(unittest.TestCase):
         self.assertEqual(result['state'], 'rejected')
         self.assertEqual(result['legs'][0]['proposals'], [])
 
+    def test_free_selectable_pairs_survive_earlier_unpriced_or_paid_sets_and_locked_rows(self):
+        for amount, locked in [(None, False), (None, True), (3000, False)]:
+            data = family()
+            rows, edges, prices = [], [], {}
+            for n in range(1,9):
+                blocks = [[f'{n}A', f'{n}C'], [f'{n}D', f'{n}F']]
+                rows.append(dict(number=n, cabin='business', blocks=blocks))
+                for left, right in blocks:
+                    _pair(edges, left, right)
+                for letter in 'ACDF':
+                    seat = f'{n}{letter}'
+                    prices[seat] = dict(status='included', fee_id=None, amount_minor=0)
+                    if locked and n >= 7:
+                        prices[seat]['status'] = 'locked'
+                    elif n <= 3 and letter in 'CD':
+                        prices[seat].update(status='paid', fee_id='fee-'+seat, amount_minor=amount)
+                    if n > 1:
+                        edges.append({'from':f'{n-1}{letter}', 'to':seat, 'kind':'row_alignment','value':True})
+            layout = data['layout']
+            layout['plans'][0]['geometry'] = layout['observations'][2]['value']['geometry'] = dict(rows=rows,edges=edges)
+            rights = data['rights']['leg'].pop()
+            rights['value']['seats'] = prices
+            data['rights']['leg'] = [rights]
+            result = evaluate(data)
+            self.assertEqual((result['state'],result['seat_fees_minor']), ('fit-verified',0))
+            self.assertTrue(result['legs'][0]['proposals'][0]['pricing']['selectable'])
+
+    def test_selectable_unapproved_alternate_is_visible_beside_locked_pattern(self):
+        data = family()
+        rights = data['rights']['leg'][1]['value']['seats']
+        for seat in ('1A','2D','2G'):
+            rights[seat]['status'] = 'locked'
+        proposals = evaluate(data)['legs'][0]['proposals']
+        self.assertEqual([p['state'] for p in proposals], ['layout-capable','needs-acceptance'])
+        self.assertTrue(proposals[1]['pricing']['selectable'])
+
     def test_locked_rights_are_not_an_assignment_or_an_unpriced_free_seat(self):
         data = family()
         availability, rights = data['rights']['leg']

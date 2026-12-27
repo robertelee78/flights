@@ -92,6 +92,16 @@ class SeatFit(unittest.TestCase):
                 self.assertEqual(result['proposals'], [])
                 self.assertIn('restriction-unresolved', result['gaps'])
 
+    def test_selectable_child_pair_survives_multiple_unpriced_rows(self):
+        rows = [row(n, [f'{n}D',f'{n}G']) for n in range(1,7)]
+        edges = [item for n in range(1,7) for item in safe_pair(f'{n}D',f'{n}G')]
+        leg = leg_for(rows, edges)
+        seats = rights(leg)
+        for n in range(1,5):
+            seats[f'{n}G'].update(status='paid', amount_minor=None, fee_id=f'fee{n}')
+        result = solve(leg, {'adult':40, 'child':8}, [relation()], ['adult_child_pairs'], seats)
+        self.assertEqual(seat_sets(result)[:2], [frozenset(('5D','5G')),frozenset(('6D','6G'))])
+
     def test_missing_minor_relationship_is_not_treated_as_an_adult_party(self):
         leg = leg_for()
         result = solve(leg, {'adult': 40, 'child': 8}, [], ['adjacent_pairs'], rights(leg))

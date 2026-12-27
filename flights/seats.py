@@ -98,7 +98,15 @@ def _assess(leg, direction, party, resolved, data, context, now):
     result['gaps'] = sorted(set(rights['gaps'] + options['gaps']))
     result['rejections'] = options['rejections']
     proposals = [_proposal(choice, leg, rights, patterns, currency, context) for choice in options['proposals']]
-    proposals.sort(key=lambda p: STATES.index(p['state']))
+    proposals.sort(key=lambda p: (STATES.index(p['state']),
+                                  patterns.index(p['pattern']) if p['pattern'] in patterns else len(patterns),
+                                  p['pricing']['total_minor'] is None, p['pricing']['total_minor'] or 0))
+    if proposals and not proposals[0]['pricing']['selectable']:
+        fallback = next((p for p in proposals if p['pricing']['selectable']
+                         and p['pricing']['total_minor'] is not None), None)
+        if fallback:
+            proposals.remove(fallback)
+            proposals.insert(1, fallback)
     result['proposals'] = proposals[:2]
     if proposals:
         result['state'] = proposals[0]['state']

@@ -402,23 +402,27 @@ def solve(leg, ages, relationships, patterns, seats):
     search = _Search(leg, ages, relationships, domains, capacities, companions, adults,
                      evidence, budget, seat_order)
     confirmed = {ref for ref in usable if seats.get(ref, {}).get('status') in ('included', 'paid')}
-    risky = usable - confirmed
+    priced = {ref for ref in confirmed if seats[ref]['amount_minor'] is not None}
+    free = {ref for ref in priced if seats[ref]['amount_minor'] == 0}
+    locked = {ref for ref in usable - confirmed if seats.get(ref, {}).get('status') == 'locked'
+              and seats[ref]['amount_minor'] is not None}
     approved = list(dict.fromkeys(patterns))
     proposals, seen = [], set()
-    for verified in (True, False):
-        if not verified and not risky:
+    # Bound each pattern only after searching the fully priced domain. Earlier
+    # unpriced or locked sets must never consume the verified proposal slots.
+    for pool, required in ((free, free), (priced, priced - free),
+                           (priced | locked, locked), (usable, usable - priced - locked)):
+        if not required or len(pool) < len(party):
             continue
         for pattern in approved + [None]:
             found = []
-            if verified:
-                found = search.find(pattern, confirmed, seen)
+            if pool == required:
+                found = search.find(pattern, pool, seen)
             else:
-                # Force a risk-bearing traveler rather than enumerating all confirmed
-                # assignments again merely to discover the first locked-map fallback.
                 for ref in reversed(party):
-                    if domains[ref] & risky:
-                        values = search.find(pattern, usable, seen | {frozenset(item.values()) for item in found},
-                                             anchor=(ref, risky))
+                    if domains[ref] & required:
+                        values = search.find(pattern, pool, seen | {frozenset(item.values()) for item in found},
+                                             anchor=(ref, required))
                         found.extend(values[:2 - len(found)])
                     if len(found) == 2:
                         break
