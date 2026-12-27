@@ -21,6 +21,8 @@ A session working this leaf MUST also follow the [access domain rules](../GUIDE.
 | 0, update available | The remote branch differs; only the availability check ran. | The operator MAY explicitly request a refresh. |
 | 0, updated | Checkout, installed content and receipts passed readback. | The session MUST request restart before using changed procedures. |
 | 0, recovered | An interrupted refresh was rolled back to the previous installation. | The operator MAY run `flights update` again to retry. |
+| 0, finished | Verified activation finished cleanup. | The session MUST request restart before using the new version. |
+| Interrupted staging | The live checkout was not modified by the staged fast-forward. | The operator MAY rerun the update. The session MUST NOT remove Git locks or reset files. |
 | 1 | A local operation or remote read failed. | The operator SHOULD address the reported failure before retrying. |
 | 2 | Provenance, ownership, validation or fast-forward safety failed. | The operator MUST preserve local work and resolve the reported mismatch; the session MUST NOT force a reset or replace an edited copy. |
 | 75 | Another mutation owns the lock. | The operator SHOULD let that operation finish before retrying; the session MUST NOT remove its lock. |

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 from contextlib import contextmanager
 from contextvars import ContextVar
 import hashlib
@@ -102,8 +103,13 @@ def _remote_revision(root, info):
 
 
 def _stage(root, info, revision, work):
-    _git(root, 'clone', '--quiet', '--no-hardlinks', '--no-checkout', root, work)
-    _git(work, 'config', 'remote.origin.url', info['url'])
+    if root.stat().st_dev != work.parent.stat().st_dev:
+        raise m.Refusal('place flights state and the managed checkout on the same volume for atomic updates')
+    if (root / '.git/worktrees').exists() or _git(root, 'ls-files', '--others', '--ignored', '--exclude-standard', '-z'):
+        raise m.Refusal('move linked worktrees or ignored files outside the managed checkout before updating')
+    # The live launcher and Git index must remain usable even if Git is killed
+    # halfway through a checkout. Fast-forward only the disposable stage.
+    shutil.copytree(root, work, symlinks=True)
     _git(work, 'fetch', '--quiet', '--no-tags', 'origin',
          '+refs/heads/' + info['branch'] + ':refs/remotes/origin/' + info['branch'])
     fetched = _text(work, 'rev-parse', 'refs/remotes/origin/' + info['branch'])
@@ -113,7 +119,7 @@ def _stage(root, info, revision, work):
         _git(work, 'merge-base', '--is-ancestor', info['revision'], revision)
     except subprocess.CalledProcessError as exc:
         raise m.Refusal('update is not a proven fast-forward; local-only, divergent or shallow history') from exc
-    _git(work, 'checkout', '--quiet', '--detach', revision)
+    _git(work, 'merge', '--quiet', '--ff-only', '--no-edit', revision)
     for directory in ('bin', 'flights', 'scripts'):
         base = work / directory
         if base.is_symlink() or not base.is_dir() or any(p.is_symlink() for p in base.rglob('*')):
@@ -233,65 +239,27 @@ def _activate_entry(entry):
     os.replace(stage, path)
 
 
-def _tree(root, revision):
-    result = {}
-    for row in _git(root, 'ls-tree', '-rz', revision).split(b'\0'):
-        if not row:
-            continue
-        metadata, name = row.split(b'\t', 1)
-        mode, kind, oid = metadata.split()
-        if kind != b'blob':
-            raise m.Refusal('submodules cannot be recovered by the managed updater')
-        result[os.fsdecode(name)] = (mode, oid)
-    return result
+def _exchange(root, work):
+    """Atomically exchange two complete checkouts; never merge into a running CLI."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == 'darwin':
+        status = libc.renamex_np(os.fsencode(root), os.fsencode(work), 2)  # RENAME_SWAP
+    elif sys.platform == 'linux' and hasattr(libc, 'renameat2'):
+        status = libc.renameat2(-100, os.fsencode(root), -100, os.fsencode(work), 2)
+    else:
+        raise m.Refusal('atomic directory exchange is unavailable on this platform')
+    if status:
+        raise m.Refusal('cannot exchange installation directories: ' + os.strerror(ctypes.get_errno()))
 
 
-def _recoverable_checkout(root, before, after):
-    if (_text(root, 'config', '--get', 'remote.origin.url') != before['url']
-            or _text(root, 'branch', '--show-current') != before['branch']
-            or _text(root, 'rev-parse', 'HEAD') not in {before['revision'], after['revision']}):
-        raise m.Refusal('checkout channel changed during interrupted update; preserve it before recovery')
-    if _git(root, 'ls-files', '--others', '--exclude-standard', '-z'):
-        raise m.Refusal('untracked work appeared during update; move it aside before recovery')
-    old = _tree(root, before['revision'])
-    work = _directory(root) / 'work'
-    try:
-        new = _tree(work if work.is_dir() else root, after['revision'])
-    except subprocess.CalledProcessError as exc:
-        # Recovery may itself have stopped after restoring the old checkout and
-        # deleting its staging tree, before removing the journal.
-        if (_text(root, 'rev-parse', 'HEAD') != before['revision']
-                or _text(root, 'status', '--porcelain', '--untracked-files=all')):
-            raise m.Refusal('candidate objects missing; inspect interrupted recovery before continuing') from exc
-        new = old
-    for row in _git(root, 'ls-files', '--stage', '-z').split(b'\0'):
-        if not row:
-            continue
-        metadata, name = row.split(b'\t', 1)
-        mode, oid, stage = metadata.split()
-        name = os.fsdecode(name)
-        if stage != b'0' or (mode, oid) not in (old.get(name), new.get(name)):
-            raise m.Refusal('checkout index changed outside the update: ' + name)
-    algorithm = hashlib.sha256 if len(next(iter(old.values()))[1]) == 64 else hashlib.sha1
-    for name in old.keys() | new.keys():
-        path = root / name
-        if any(p.is_symlink() for p in path.parents if p != root and root in p.parents):
-            raise m.Refusal('checkout directory changed during update: ' + name)
-        if path.is_symlink():
-            content, mode = os.fsencode(os.readlink(path)), b'120000'
-        elif path.is_file():
-            content = path.read_bytes()
-            mode = b'100755' if path.stat().st_mode & 0o111 else b'100644'
-        elif not path.exists():
-            if None not in (old.get(name), new.get(name)):
-                raise m.Refusal('checkout file removed outside the update: ' + name)
-            continue
-        else:
-            raise m.Refusal('checkout file changed outside the update: ' + name)
-        # Git object identity includes the header and is SHA-256 in SHA-256 repositories.
-        current = (mode, algorithm(b'blob ' + str(len(content)).encode() + b'\0' + content).hexdigest().encode())
-        if current not in (old.get(name), new.get(name)):
-            raise m.Refusal('checkout file edited outside the update: ' + name)
+def _validate_checkout(path, info):
+    if (not path.is_dir() or path.is_symlink() or
+            _text(path, 'config', '--get', 'remote.origin.url') != info['url'] or
+            _text(path, 'branch', '--show-current') != info['branch'] or
+            _text(path, 'rev-parse', 'HEAD') != info['revision'] or
+            _git(path, 'ls-files', '--others', '--ignored', '--exclude-standard', '-z') or
+            _text(path, 'status', '--porcelain', '--untracked-files=all')):
+        raise m.Refusal('checkout changed outside the update; preserve outside edits at ' + str(path))
 
 
 def _read_journal(root):
@@ -363,8 +331,15 @@ def recover(root=m.ROOT):
         if m.load_receipt(root) != after:
             raise m.Refusal('completed update receipt changed')
         _finish(root, journal)
+        print('Finished the verified flights update. Restart running agent sessions.')
         return True
-    _recoverable_checkout(root, before, after)
+    # A crash leaves either revision fully installed. Never guess which files
+    # are transient or run a destructive reset over a partially changed tree.
+    work = _directory(root) / 'work'
+    switched = _text(root, 'rev-parse', 'HEAD') != before['revision']
+    _validate_checkout(root, after if switched else before)
+    if switched:
+        _validate_checkout(work, before)
     # Prove every destination before restoring any of them.
     for entry in journal['entries']:
         path, backup = Path(entry['path']), Path(entry['backup'])
@@ -383,7 +358,8 @@ def recover(root=m.ROOT):
             os.replace(backup, path)
         elif entry['before'] == {'kind': 'absent'} and _stamp(path) == entry['after']:
             _remove(path)
-    _git(root, 'reset', '--quiet', '--hard', before['revision'])
+    if switched:
+        _exchange(root, work)
     _channel(root, before)
     m.write_receipt(root, before)
     _finish(root, journal)
@@ -452,8 +428,9 @@ def update(argv):
             if m.load_receipt(root) != before:
                 raise m.Refusal('enrollment changed before activation')
             if after['revision'] != before['revision']:
-                _git(root, 'fetch', '--quiet', '--no-tags', str(work), after['revision'])
-                _git(root, 'merge', '--quiet', '--ff-only', '--no-edit', after['revision'])
+                _validate_checkout(root, before)
+                _validate_checkout(work, after)
+                _exchange(root, work)
             for entry in entries:
                 _activate_entry(entry)
             _channel(root, after)

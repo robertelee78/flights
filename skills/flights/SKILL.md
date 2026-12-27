@@ -2,7 +2,7 @@
 name: flights
 description: Use for sanitized flight planning intake or manual inspection of traveler-supplied evidence, and to identify unavailable flight capabilities.
 metadata:
-  version: 0.1.0-dev.4
+  version: 0.1.0-dev.5
 ---
 # Flights
 

@@ -287,6 +287,25 @@ raise SystemExit(m.main(['update']))
         self.cmd(self.cli, 'update')
         self.assertEqual(revision, self.receipt()['revision'])
 
+    def test_death_mid_fast_forward_never_partially_replaces_running_tools(self):
+        old = self.managed_install()
+        target = self.advance()
+        self.invoke("""original = u._git
+def cut(path, *args):
+    if args[0] == 'merge':
+        (path / 'skills/flights/plan/intake/GUIDE.md').unlink()
+        (path / 'bin/flights').write_bytes(b'')
+        (path / '.git/index.lock').touch()
+        __import__('os')._exit(91)
+    return original(path, *args)
+u._git = cut
+raise SystemExit(m.main(['update']))
+""", code=91)
+        self.assertEqual(old['revision'], json.loads(self.cmd(self.cli, 'version'))['revision'])
+        self.assertTrue((self.common / 'plan/intake/GUIDE.md').is_file())
+        self.cmd(self.cli, 'update')
+        self.assertEqual(target, self.receipt()['revision'])
+
     def test_interruption_before_live_fetch_recovers_without_candidate_objects(self):
         old = self.managed_install('--copy')
         self.advance()
