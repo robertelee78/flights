@@ -97,7 +97,7 @@ def _leg(segment, direction, ticket, fare_leg, packet, gaps, failures):
                equipment=detail['equipment'], configuration=detail['configuration'], sold=sold,
                seating=fit, layout_evidence=detail['evidence'], seat_rows=[])
     if detail['seat_graph'] and fit['proposals']:
-        chosen = set(fit['proposals'][0]['assignment'].values())
+        chosen = {seat for proposal in fit['proposals'] for seat in proposal['assignment'].values()}
         leg['seat_rows'] = [row for row in detail['seat_graph']['rows']
                             if any(chosen.intersection(block) for block in row['blocks'])]
         for line in fit['proposals'][0]['pricing']['lines']:

@@ -43,6 +43,8 @@ See [trip input](skills/flights/plan/intent/GUIDE.md), [date windows](skills/fli
 
 On the development branch, [attended public research](skills/flights/search/public/GUIDE.md) is separate from the practice checkout. Use a qualified `flights session` to ask for a dated schedule or a provider reference. A direct shell call cannot initiate a live read. You confirm each site and the disclosed inputs locally. `flights capabilities status --site SITE --json` reports the last scoped read. Use `flights capabilities disable --site SITE` to revoke it. A public lead is not an airline quote; blocked searches remain gaps.
 
+For an existing ranked result, ask the qualified session to show the [private comparison board](skills/flights/compare/board/GUIDE.md). It opens an offline window for the current snapshot after local confirmation. Filters do not select flights. Return to chat with the stable offer ID to request a fresh check.
+
 ## Verify
 
 From a checkout, run `python3 -B scripts/validate_pack.py` and `python3 -B -m unittest discover -s tests`. On a Mac with the test browser enrolled, `tests/browser_walk.py --runtime` takes the pinned runtime directory and must run under its `env/bin/python`. It opens only synthetic pages. To exercise the native controls, build `native/Consent.swift` together with `tests/ConsentWalk.swift` using `xcrun swiftc -parse-as-library` and run the resulting test app. It uses synthetic inputs and programmatic test clicks.

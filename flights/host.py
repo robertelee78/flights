@@ -6,6 +6,7 @@ root-relative qualification record, consumed only by ``flights session``.
 from __future__ import annotations
 
 import argparse
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -23,7 +24,7 @@ from flights import manager
 SCHEMA = 'flights/integration-host-v1'
 RECORD = '.git/flights-host.json'
 EXTENSION = 'host/omp.mjs'
-TOOLS = ['flights_guide', 'flights_local', 'flights_public']
+TOOLS = ['flights_board', 'flights_guide', 'flights_local', 'flights_public']
 PROOF_MODEL = 'openai-codex/gpt-6.3-astra'
 REMEDY = 'Run flights setup host to qualify the installed OMP; restart flights session.'
 
@@ -96,6 +97,7 @@ def _command(root, omp, rpc, model=PROOF_MODEL):
                '--model', model,
                '--system-prompt', 'Start with flights_guide SKILL.md. Use flights_local for sanitized planning. '
                'Use flights_public only for traveler-requested signed-out reads after the public guide. '
+               'Use flights_board for a requested offline comparison window only. '
                'The operator must confirm on this Mac. No accounts, private data, holds or purchases.']
     if rpc:
         command.extend(['--mode', 'rpc', '--no-ui'])
@@ -118,7 +120,8 @@ def _launch_environment(home, root, snapshot, proof_fd, guide=None):
 def _serve(channel, current):
     """Only this session's inherited descriptor, never a filesystem socket."""
     from flights import public_search
-    with channel.makefile('rb') as stream:
+    from flights.board import BoardSession
+    with channel.makefile('rb') as stream, closing(BoardSession()) as board:
         while True:
             raw = stream.readline(8193)
             if not raw or len(raw) > 8192 or not raw.endswith(b'\n'):
@@ -127,7 +130,7 @@ def _serve(channel, current):
                 reply = b'ready'
             else:
                 # No host tool, environment flag or JSON field can supply current().
-                reply = _json(public_search.respond(raw, current)).encode()
+                reply = _json(public_search.respond(raw, current, board)).encode()
             channel.sendall(len(reply).to_bytes(4, 'big') + reply)
 
 

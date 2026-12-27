@@ -263,7 +263,7 @@ def _execute(request, current):
             return result
 
 
-def respond(raw, current):
+def respond(raw, current, board):
     response = {'schema': engine.SCHEMA, 'authority': 'signed-out-only'}
     try:
         if len(raw) > engine.MAX_INPUT:
@@ -271,7 +271,11 @@ def respond(raw, current):
         request = json.loads(raw, object_pairs_hook=engine._unique, parse_constant=engine._invalid_number)
         engine._validate_request(request)
         response.update({k: request[k] for k in ('request_id', 'operation', 'run_id', 'revision')})
-        result = _execute(request, current)
+        if request['operation'] == 'board':
+            response['authority'] = 'read-only'
+            result = board.open(request, current)
+        else:
+            result = _execute(request, current)
         response.update(result=result, status='ok' if result['state'] == 'observed' else result['state'])
     except (Stop, ValueError, RecursionError, manager.Refusal, OSError, sqlite3.Error, StorageError, private.ConsentError) as exc:
         reason = exc.reason if isinstance(exc, Stop) else 'check-request-and-installation'
@@ -279,4 +283,6 @@ def respond(raw, current):
     if response['status'] != 'ok':
         response['next'] = ('Restart with a qualified flights session.' if response.get('reason') == 'qualified-session-required'
                             else 'Stop this source. Inspect the gap or continue manually; do not infer no service.')
+        if response['authority'] == 'read-only':
+            response['next'] = 'Refresh the comparison if stale. Use the qualified session; no choice was made.'
     return response

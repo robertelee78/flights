@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 
 // This is loaded only as an exact --trusted-extension file by flights.host.
 // It never discovers providers, executes a shell, or accepts a private grant.
-const TOOLS = ['flights_guide', 'flights_local', 'flights_public'];
+const TOOLS = ['flights_board', 'flights_guide', 'flights_local', 'flights_public'];
 const PUBLIC = ['public', 'qualify-public'];
 const OPERATIONS = ['plan', 'next', 'observe', 'compare', 'select', 'cancel', 'quote', 'intent', 'dates',
     'transfer', 'routes', 'rest', 'connections', 'layout', 'inventory', 'seats', 'rank', 'results', 'choose'];
@@ -107,9 +107,11 @@ export default function flights(pi) {
     }
     async function invoke(request, signal) {
         integrity();
-        const attended = PUBLIC.includes(request.operation);
-        if (attended && !['search/public/GUIDE.md', 'search/GUIDE.md'].every(path => guides.includes(path))) {
-            throw new Error('flights: follow the public search leaf and domain first');
+        const board = request.operation === 'board';
+        const attended = board || PUBLIC.includes(request.operation);
+        const required = board ? ['compare/board/GUIDE.md', 'compare/GUIDE.md'] : ['search/public/GUIDE.md', 'search/GUIDE.md'];
+        if (attended && !required.every(path => guides.includes(path))) {
+            throw new Error('flights: follow the operation leaf and domain first');
         }
         const input = JSON.stringify(request);
         if (attended) {
@@ -117,7 +119,7 @@ export default function flights(pi) {
             const result = JSON.parse(await exchange(input));
             integrity();
             active();
-            if (signal?.aborted || result.authority !== 'signed-out-only' ||
+            if (signal?.aborted || result.authority !== (board ? 'read-only' : 'signed-out-only') ||
                 !['schema', 'operation', 'run_id', 'revision', 'request_id'].every(k => result[k] === request[k]) ||
                 !['ok', 'partial', 'blocked'].includes(result.status)) {
                 throw new Error('flights: cancelled or mismatched public response');
@@ -183,6 +185,8 @@ export default function flights(pi) {
     function tool(name, parameters, execute) {
         pi.registerTool({ name, label: name, description: name === 'flights_guide'
             ? 'Read one linked installed flights guide. Start with path SKILL.md; then supply the loaded referring guide as from.'
+            : name === 'flights_board'
+            ? 'Show one immutable comparison snapshot offline after the board guide. No selection or checkout actions.'
             : name === 'flights_public'
             ? 'Propose one attended signed-out public read after search/public/GUIDE.md. Confirmation on this Mac only. No URLs, credentials or user approval fields.'
             : 'Sanitized operator-supplied local planning only. No credentials, live sources, private operations, approvals or purchases.',
@@ -197,6 +201,7 @@ export default function flights(pi) {
     tool('flights_guide', guideSchema, guide);
     tool('flights_local', requestSchema(OPERATIONS), (value, signal) => invoke(envelope(value), signal));
     tool('flights_public', requestSchema(PUBLIC), (value, signal) => invoke(envelope(value, PUBLIC), signal));
+    tool('flights_board', requestSchema(['board']), (value, signal) => invoke(envelope(value, ['board']), signal));
     pi.on('tool_call', boundary);
     pi.on('before_subagent_spawn', () => ({ block: true, reason: 'flights: indirect tools and subagents are denied' }));
     pi.on('user_bash', () => ({ result: { output: 'flights: generic execution denied', exitCode: 1, cancelled: false, truncated: false } }));

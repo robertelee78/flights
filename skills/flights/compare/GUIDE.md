@@ -12,6 +12,7 @@ A session MUST open only the matching destination in the second column.
 
 | Situation | Open |
 |---|---|
+| The traveler wants to sort or filter the offline board | [Open the board](board/GUIDE.md) |
 | The traveler needs recommendations, a page of options, a specific flight or a choice by ID | [Rank and inspect](ranking/GUIDE.md) |
 | The traveler needs a seat proposal, a pair, a seating fee or a map-risk explanation | [Check party seating](seats/GUIDE.md) |
 | The actual cabin or configuration remains unclear | [Resolve the operating layout](../search/layout/GUIDE.md) |
