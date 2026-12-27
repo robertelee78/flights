@@ -356,7 +356,11 @@ def main(argv):
         elif argv == ['version']:
             print(json.dumps(identity(ROOT), sort_keys=True))
         elif argv in ([], ['help'], ['--help']):
-            print('Usage: flights version | update [--check] [--no-guidance] [--verbose] | help')
+            print('Usage: flights version | update [--check] [--no-guidance] [--verbose] | help\n'
+                  '       flights status [--json] | doctor [--json] | setup COMPONENT | uninstall')
+        elif argv[0] in ('status', 'doctor', 'setup', 'uninstall'):
+            from flights.lifecycle import main as lifecycle
+            return lifecycle(argv)
         else:
             raise Refusal('unknown command; run flights help')
         return 0

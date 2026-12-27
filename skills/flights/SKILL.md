@@ -2,7 +2,7 @@
 name: flights
 description: Use for sanitized flight planning intake or manual inspection of traveler-supplied evidence, and to identify unavailable flight capabilities.
 metadata:
-  version: 0.1.0-dev.3
+  version: 0.1.0-dev.4
 ---
 # Flights
 
@@ -30,6 +30,9 @@ A session MUST open the destination named in the second column for the situation
 |---|---|
 | The operator wants to identify the installed skill | [Installation identity](access/version/GUIDE.md) |
 | The operator wants to check for or apply a pack update | [Update](access/update/GUIDE.md) |
+| The operator needs readiness, identity drift or repair advice | [Doctor](access/doctor/GUIDE.md) |
+| The operator explicitly requests a local integration | [Setup](access/setup/GUIDE.md) |
+| The operator wants to remove the installation | [Remove](access/remove/GUIDE.md) |
 | The traveler wants to organize trip constraints | [Intake](plan/intake/GUIDE.md) |
 | The traveler supplies a flight observation to inspect | [Evidence](plan/evidence/GUIDE.md) |
 | The request concerns planning but the next operation is unclear | [Planning](plan/GUIDE.md) |

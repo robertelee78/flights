@@ -14,6 +14,9 @@ A session MUST open the destination in the second column for the observed situat
 |---|---|
 | Version, revision or source is unclear | [Installation identity](version/GUIDE.md) |
 | The operator requests an update check or refresh | [Update](update/GUIDE.md) |
+| Installation health or stale targets need investigation | [Doctor](doctor/GUIDE.md) |
+| The operator wants to enroll a component | [Setup](setup/GUIDE.md) |
+| Removal is requested | [Remove](remove/GUIDE.md) |
 
 ## Rules for the whole domain
 
