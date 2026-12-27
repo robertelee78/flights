@@ -49,17 +49,27 @@ def _edge(origin, destination, carriers, complete):
             'carriers': carriers, 'carriers_complete': complete}
 
 
+def _season(edge, text):
+    # Notices scope to the displayed edge, not necessarily every operator.
+    notices = re.findall(r'^(BEGINS IN|ENDING AT|NEW AIRLINE:)\s+([A-Z]{3,9} \d{1,2}, \d{4}|\d{4}-\d\d-\d\d|\d\d/\d\d)$',
+                         text.upper(), re.M)
+    if notices:
+        edge['season_notices'] = [{'kind': kind.rstrip(':').lower().replace(' ', '_'), 'date_label': stamp}
+                                  for kind, stamp in notices]
+    return edge
+
+
 def _departures(web, page, airport):
     headings = page.locator('h1:visible').all_inner_texts()
     if (len(headings) != 1 or not re.fullmatch(
             rf'All scheduled direct \(non-stop\) flights from .+ \({airport}\)', headings[0])):
         raise Stop('roster-scope')
-    counts = page.get_by_text(re.compile(r'^Found \d+ routes with direct flights from .+$')).filter(visible=True)
+    counts = page.get_by_text(re.compile(r'^Found \d+ routes? with direct flights? from .+$')).filter(visible=True)
     if counts.count() != 1:
         raise Stop('roster-count-unresolved')
-    advertised = int(re.fullmatch(r'Found (\d+) routes with direct flights from .+', counts.inner_text())[1])
+    advertised = int(re.fullmatch(r'Found (\d+) routes? with direct flights? from .+', counts.inner_text())[1])
     summaries = re.findall(
-        rf'\({airport}\) is [^\n]+?You can fly to (\d+) destinations with \d+ airlines in scheduled passenger traffic\.',
+        rf'\({airport}\) is [^\n]+?You can fly to (\d+) destinations? with \d+ airlines? in scheduled passenger traffic\.',
         page.locator('body').inner_text())
     if not summaries or any(int(count) != advertised for count in summaries):
         raise Stop('roster-count-conflict')
@@ -89,7 +99,7 @@ def _departures(web, page, airport):
         codes, complete, hidden = _codes(row)
         overflow = overflow or hidden
         unresolved = unresolved or not complete and not hidden
-        results.append(_edge(airport, destination, codes, complete))
+        results.append(_season(_edge(airport, destination, codes, complete), row.inner_text()))
     exhausted = len(results) == advertised and not duplicate
     reason = ('roster-duplicate-edge' if duplicate else 'roster-count-mismatch' if not exhausted
               else 'carrier-overflow' if overflow else 'carrier-unresolved' if unresolved
@@ -116,7 +126,7 @@ def _carriers(web, page, origin, destination):
     reason = ('carrier-overflow' if overflow else 'carrier-count-mismatch' if len(codes) != advertised
               else 'carrier-unresolved' if not complete else 'carrier-roster-observed')
     return {'state': 'observed' if exhausted else 'partial', 'reason': reason,
-            'results': [_edge(origin, destination, codes, exhausted)],
+            'results': [_season(_edge(origin, destination, codes, exhausted), section.inner_text())],
             'advertised': advertised, 'exhausted': exhausted}
 
 

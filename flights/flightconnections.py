@@ -57,9 +57,9 @@ def _roster(web, query):
     _heading(page, 'h2', f'Non-stop flights {direction} {city} ({airport})')
     text = web.check().locator('body').inner_text()
     if departing:
-        pattern = r'has non-stop passenger flights scheduled to (\d+) destinations? in \d+ countries?\.'
+        pattern = r'has non-stop passenger flights scheduled to (\d+) destinations? in \d+ countr(?:y|ies)\.'
     else:
-        pattern = (r'In total there are (\d+) airports around the world that have direct flights to '
+        pattern = (r'In total there (?:is|are) (\d+) airports? around the world that (?:has|have) direct flights to '
                    + re.escape(city) + r',')
     counts = re.findall(pattern, text)
     if len(counts) != 1:

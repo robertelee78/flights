@@ -95,6 +95,15 @@ def carriers(codes=('AB', 'B2', 'G3'), advertised=3):
 
 
 class FlightsFromTests(unittest.TestCase):
+    def test_single_airline_and_destination_summary(self):
+        web, _, _, rows, _, found, body, _ = roster(destinations=('BBB',))
+        body.inner_text.return_value = body.inner_text.return_value.replace('destinations with 2 airlines', 'destination with 1 airline')
+        found.inner_text.return_value = 'Found 1 route with direct flights from Alpha'
+        rows[0].inner_text.return_value += 'NEW AIRLINE: APRIL 7, 2030'
+        result = search(web, query())
+        self.assertTrue(result['exhausted'])
+        self.assertEqual(result['results'][0]['season_notices'], [dict(kind='new_airline',date_label='APRIL 7, 2030')])
+
     def test_departures_expand_before_reading_the_complete_directed_roster(self):
         web, page, links, rows, control, _, _, _ = roster()
         def expand(locator):
@@ -187,7 +196,8 @@ class FlightsFromTests(unittest.TestCase):
         self.assertEqual(result, {'state': 'observed', 'reason': 'carrier-roster-observed',
                                  'advertised': 3, 'exhausted': True,
                                  'results': [{'kind': 'edge', 'origin': 'AAA', 'destination': 'BBB',
-                                              'carriers': ['AB', 'B2', 'G3'], 'carriers_complete': True}]})
+                                              'carriers': ['AB', 'B2', 'G3'], 'carriers_complete': True,
+                                              'season_notices':[dict(kind='begins_in',date_label='2030-04-01')]}]})
         web.open.assert_called_once_with('https://www.flightsfrom.com/AAA-BBB')
         web.act.assert_not_called()
         web.consent.assert_not_called()

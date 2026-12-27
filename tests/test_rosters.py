@@ -79,6 +79,13 @@ class RosterTests(unittest.TestCase):
             rosters.observation(self.store,'trip',2,handle)
         self.assertFalse(self.matrix.report(rosters.scope('flightconnections','arrivals'))['actions']['read']['supported'])
 
+    def test_carrier_summary_compares_airlines_not_edges(self):
+        self.launch.side_effect = [dict(state='observed', reason='directed-operating-carriers', exhausted=True,
+                                        advertised=3, actions=1, results=[dict(kind='edge',origin='AAA',destination='BBB',
+                                        carriers=['AA','BB','CC'],carriers_complete=True)])]
+        result = self.run_batch(request(reads=[dict(site='flightconnections',kind='carriers',origin='AAA',destination='BBB')]))
+        self.assertEqual((result['entries'][0]['count'],result['entries'][0]['advertised']),(3,3))
+
     def test_revoked_grant_does_not_resume_even_after_reenable(self):
         def revoke(*args):
             self.matrix.set_enabled('flightconnections',False)

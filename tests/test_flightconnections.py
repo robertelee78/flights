@@ -154,6 +154,14 @@ def carrier(*, reverse=False, labels=None, advertised=2, schedules=None):
 
 
 class FlightConnectionsTest(unittest.TestCase):
+    def test_single_country_does_not_block_domestic_roster(self):
+        web, query = roster()
+        body = web.page.children['body'][0]
+        body.text = body.text.replace('in 2 countries.', 'in 1 country.')
+        result = search(web,query)
+        self.assertTrue(result['exhausted'])
+        self.assertEqual([e['destination'] for e in result['results']], ['BBB','CCC'])
+
     def test_expands_both_directed_rosters_without_erasing_zero_month_services(self):
         for kind in ('departures', 'arrivals'):
             with self.subTest(kind=kind):

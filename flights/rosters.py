@@ -105,8 +105,10 @@ def _response(store, run, revision, plan, replay):
             entries.append(dict(query=query, state='pending', reason='not-read'))
             continue
         result = row['result']
+        count = (sum(len(e['carriers']) for e in result['results']) if query['kind']=='carriers'
+                 else len(result['results']))
         entries.append(dict(query=query, observation_id=ref, state=result['state'], reason=result['reason'],
-                            observed_at=row['observed_at'], count=len(result['results']), adapter=row['adapter'],
+                            observed_at=row['observed_at'], count=count, adapter=row['adapter'],
                             advertised=result.get('advertised'), exhausted=result.get('exhausted',False),
                             missing_carriers=sum(not e.get('carriers_complete') for e in result['results']
                                                  if e['kind']=='edge')))
