@@ -26,6 +26,8 @@ A session working this leaf MUST also follow the [search domain rules](../GUIDE.
 4. The session MUST retain every `observation_id`, its source and time; compare unique directed airports with the advertised count and cross-check a second publisher. It MUST obtain the separate `carriers` list for incomplete operators, not extrapolate the first logo. For an edge without carrier evidence, the session MUST record a gap. It MUST check both sides of each hub and dated third-leg bridges, retaining seasonal and next-day work. An advertised route or codeshare is not proof of a nonstop service, cabin, protection or ticket availability.
 5. To inspect only the relevant page, the session MUST send `roster-page` with `payload: {"observation_id":"…","offset":0}` on the same run and revision. The session MUST use `next_offset` until null for a full list. Pages hold up to 40 records. A session MUST label these reads historical, never treat paging as a refresh and never paste whole rosters into chat.
 
+6. Once observations exist or a gap stops a read, the session MUST [update the dated network](../network/GUIDE.md) with the available handles for this run and revision. It MUST keep season notices at their reported scope, not assign an edge notice to every carrier.
+
 ## What the results mean
 
 - `ok`: requested roster evidence was returned. The session MUST distinguish the date-independent directory from a confirmed operating flight. The session MUST NOT claim worldwide completeness or a known price.

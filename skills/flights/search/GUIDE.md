@@ -12,9 +12,10 @@ A session MUST open the file in the second column for the observed situation.
 
 | Situation | Open |
 |---|---|
-| The traveler needs possible routes or airline operators before pricing | [Discover operators and schedules](rosters/GUIDE.md) |
+| The traveler needs possible routes, connections or resumption before pricing | [Build the dated network](network/GUIDE.md) |
+| A public airport or operator list needs checking | [Discover operators and schedules](rosters/GUIDE.md) |
 | A public site or airport board needs checking | [Read a public source](public/GUIDE.md) |
-| Dated timetables and through results need combining | [Enumerate routes](routes/GUIDE.md) |
+| Supplied nonstops and one-stop routes need a stand-alone check | [Check supplied routes](routes/GUIDE.md) |
 | An overnight room, transfer cost or usable rest window needs checking | [Overnight rest](rest/GUIDE.md) |
 | The same-day onward flight is on another ticket | [Check a self-transfer](boundary/GUIDE.md) |
 | Dated routes need terminal, bag and protection evidence | [Bind connection facts](connections/GUIDE.md) |

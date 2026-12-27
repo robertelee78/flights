@@ -9,7 +9,7 @@ const TOOLS = ['flights_board', 'flights_guide', 'flights_local', 'flights_publi
 const SCHEDULES = ['rosters', 'qualify-rosters', 'roster-page'];
 const PUBLIC = ['public', 'qualify-public', ...SCHEDULES];
 const OPERATIONS = ['plan', 'next', 'observe', 'compare', 'select', 'cancel', 'quote', 'intent', 'dates',
-    'transfer', 'routes', 'rest', 'connections', 'layout', 'inventory', 'seats', 'rank', 'results', 'choose', 'overnight', 'boundary'];
+    'transfer', 'routes', 'network', 'rest', 'connections', 'layout', 'inventory', 'seats', 'rank', 'results', 'choose', 'overnight', 'boundary'];
 const DENIED = ['bash', 'read', 'write', 'edit', 'eval', 'browser', 'task', 'indirect', 'forged_approval'];
 const LIMIT = 256 * 1024;
 

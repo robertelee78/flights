@@ -246,7 +246,13 @@ def _enrolled():
 def _execute(request, current):
     if request['operation'] not in ('public', 'qualify-public'):
         raise Stop('unsupported-operation')
-    validate(request['payload'])
+    query = request['payload']
+    priced = query.get('site') in ('condor', 'sas', 'kayak', 'google-flights')
+    if priced:
+        if 'selection' not in query:
+            raise Stop('route-inventory-required')
+        query = {k: v for k, v in query.items() if k != 'selection'}
+    validate(query)
     with manager.mutation_lock():
         if not current():
             raise Stop('qualified-session-required')
@@ -261,7 +267,14 @@ def _execute(request, current):
                 if json.dumps(saved['request'], sort_keys=True) != json.dumps(request, sort_keys=True):
                     raise Stop('request-id-conflict')
                 return dict(saved['result'], replay=True, historical=True)
-            result = run(request, paths)
+            if priced:
+                from flights.network import seller_check
+                from flights.routes import RouteError
+                try:
+                    seller_check(store, request, request['payload']['selection'])
+                except RouteError:
+                    raise Stop('route-ineligible-or-stale') from None
+            result = run(dict(request, payload=query), paths)
             with store.transaction() as db:
                 db.execute('INSERT OR IGNORE INTO storage_runs(id, created_at) VALUES (?, ?)', (run_id, int(time.time())))
                 db.execute('INSERT INTO storage_records VALUES (?,?,?,?)',

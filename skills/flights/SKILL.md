@@ -2,7 +2,7 @@
 name: flights
 description: Use for flight planning, public schedule and fare searches, comparing supplied fares, resuming local research, checking a connection or diagnosing installed flight capabilities.
 metadata:
-  version: 0.2.0-dev.15
+  version: 0.2.0-dev.16
 ---
 # Flights
 
@@ -35,9 +35,10 @@ A session MUST open the destination named in the second column for the situation
 | The traveler asks what works, what changed, or wants to disable an adapter | [Capabilities](access/capabilities/GUIDE.md) |
 | The operator wants to try the controlled browser or verify the handoff boundary | [Controlled browser](access/browser/GUIDE.md) |
 | The operator wants to remove the installation | [Remove](access/remove/GUIDE.md) |
-| The traveler wants to get from A to B, discover routes or find who flies a leg | [Discover operators and schedules](search/rosters/GUIDE.md) |
+| The traveler wants to get from A to B, discover or resume routes, or compare possible hubs before pricing | [Build the dated network](search/network/GUIDE.md) |
+| A public schedule, airport roster or operator list needs reading | [Discover operators and schedules](search/rosters/GUIDE.md) |
 | A specific seller, airport board, flight detail or published tariff needs checking | [Read a public source](search/public/GUIDE.md) |
-| Supplied schedules or through results need matching into dated routes | [Enumerate routes](search/routes/GUIDE.md) |
+| The traveler wants a one-off check of supplied nonstop or single-connection routes only | [Check supplied routes](search/routes/GUIDE.md) |
 | An overnight connection needs a room, rest window or ground transfer check | [Overnight rest](search/rest/GUIDE.md) |
 | The traveler wants a stopover versus same-day comparison or alternative ticket partitions | [Overnight ticket options](compare/overnight/GUIDE.md) |
 | The traveler needs to make a same-day connection on separate tickets | [Check a self-transfer](search/boundary/GUIDE.md) |

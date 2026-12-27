@@ -103,13 +103,13 @@ def _index(segments):
     return ids, {seg['id']: seg for seg in physical.values()}, clocks
 
 
-def _assess(path, start, end, anchor, clocks):
+def _assess(path, start, end, anchor, clocks, max_segments=2):
     failures, gaps = [], []
     if path[0]['origin'] != start or path[-1]['destination'] != end:
         failures.append('wrong-endpoints')
     if clocks[path[0]['id']][0] != anchor:
         failures.append('wrong-departure-day')
-    if len(path) > 2:
+    if len(path) > max_segments:
         failures.append('extra-connection')
     if any(seg['stops'] and 'stops' not in seg['conflicts'] for seg in path):
         failures.append('technical-stop')

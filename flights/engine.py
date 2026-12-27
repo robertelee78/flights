@@ -239,6 +239,14 @@ def execute(request):
             return evaluate(payload)
         except RestError as exc:
             raise Invalid(str(exc)) from None
+    if op == 'network':
+        from flights import network
+        from flights.dates import DateError
+        from flights.routes import RouteError
+        try:
+            return network.execute(request)
+        except (RouteError, DateError) as exc:
+            raise Invalid(str(exc)) from None
     if op == 'routes':
         from flights.routes import RouteError, enumerate_routes
         try:
