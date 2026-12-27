@@ -7,7 +7,7 @@ updated: 2026-12-26
 
 # ADR-001: Personal flight concierge
 
-This volume is the single planning source for ten interdependent architecture decisions. Each decision owns its contract and acceptance criteria. Status applies to the whole volume; design approval does not certify implementation or authorize any travel transaction. Examples are synthetic; private configuration stays outside the repository.
+This volume is the single planning source for eleven interdependent architecture decisions. Each decision owns its contract and acceptance criteria. Status applies to the whole volume; design approval does not certify implementation or authorize any travel transaction. Examples are synthetic; private configuration stays outside the repository.
 
 The product owner approved the design, acceptance boundaries, dependencies and merge delivery intent after cross-family review by Claude Fable 5.2. The traveler’s requirements govern: automate ordinary visible browser work, compare actual airline prices and connections, and leave the final commitment to the traveler. An unsupported step is a gap to report, not a reason to call manual research equivalent to the product.
 
@@ -21,6 +21,7 @@ The product owner approved the design, acceptance boundaries, dependencies and m
 - [08 · Prepare a real airline checkout without purchasing or acquiring credentials](#decision-08)
 - [09 · Run revocable local watches, not an autonomous purchasing agent](#decision-09)
 - [10 · Qualify capabilities against the traveler-visible journey](#decision-10)
+- [11 · Install, disclose and update one portable skill pack](#decision-11)
 - [Delivery order and acceptance boundaries](#delivery-order)
 
 ## Decision 01
@@ -48,7 +49,7 @@ Use versioned JSON envelopes on stdin/stdout, never private values on command li
 
 Register typed operations under this same contract for local profile view/correct/revoke/forget, export/purge, watch enrollment/pause/resume/status/delete/recheck, site enable/disable, trip cancellation, checkout abandonment and purchase-outcome reporting. Require a target kind and ID for `stop`. Model requests cannot assert human approval, supply an authoritative browser observation, report a purchase as fact or re-enable a disabled site. Only the private surface may confirm those transitions; validate adapter provenance on a separate local channel. Show date of birth inputs only there; emit age categories and date boundaries, not identity. The `private` component supplies a native macOS dialog reused by the broker, not a chat form or comparison page.
 
-An OMP extension exposes only schema-checked tools to a dedicated restricted invocation and launches the pinned CLI directly over process pipes, without a shell or network listener. At installation and each host upgrade record the host version and prove the workflow cannot invoke generic shell, file, evaluation or raw browser tools, including indirectly. The `foundation` gate attempts those calls and a forged approval; a failure confines operation to sanitized planning. Uninstall removes the extension and native-messaging registration as well as scheduled work.
+An OMP extension exposes only schema-checked tools to a dedicated restricted invocation and launches the pinned CLI directly over process pipes, without a shell or network listener. At host setup and each host upgrade record the host version and prove the workflow cannot invoke generic shell, file, evaluation or raw browser tools, including indirectly. The `foundation` gate attempts those calls and a forged approval; a failure confines operation to sanitized planning. Uninstall removes the extension and native-messaging registration as well as scheduled work.
 
 Each envelope carries schema version, operation, request ID, run ID, input revision and typed payload. Reject unknown versions, mismatched units, stale writes and unrecognized action kinds. Domain results distinguish `ok`, `partial`, `needs_input`, `blocked`, `expired`, `failed` and `cancelled`, with reason, evidence references and allowed next step. A zero-row result is not an error code.
 
@@ -446,6 +447,105 @@ CI-only qualification cannot see live airline drift. Live-only testing is nondet
 - Removing an adapter, changing a page or failing a live step degrades only the affected capabilities, never produces a false success and reveals a manual continuation. A stopped adapter cannot act on an earlier grant.
 - A release claim names its verified capability set and supported limitations. A clean deterministic run without supervised evidence cannot establish live checkout support.
 
+## Decision 11
+
+**Install, disclose and update one portable skill pack**
+
+### Context
+
+Amends [01](#decision-01) at [the initial design revision](https://github.com/robertelee78/flights/blob/a6e603c75ba205f7817350875c1800ac03d14133/docs/adr/ADR-001-flight-concierge.md#decision-01). A private service with a prompt in front of it would not meet the requirement. The operator wants the same lifecycle and progressive disclosure as [Agent Work Accountability](https://github.com/robertelee78/agent-work-accountability): one installation independent of the working directory, one manager, one discoverable skill, one source of instructions. AWA manages planning; it is not a runtime dependency. Do not modify `awa` or require GitHub authentication for travel.
+
+### Decision
+
+#### Portable artifact and progressive disclosure
+
+Distribute the complete `skills/flights/` directory. Only its root `SKILL.md` may register a skill. Byte-zero YAML contains `name: flights`, a trigger-focused description (at most 1,024 characters) and `metadata.version` as a semantic version. Keep the entry to at most 120 nonblank lines: scope, shared authority and freshness rules, version check and a relative-link routing table. Do not inline the domain manuals, all airport rules, account setup, release notes or trip data. Optional agent metadata belongs under `agents/`. Core procedures use common operations, not one client's paths, tools, checkout or orchestration framework.
+
+Use three distinct kinds of disclosure. **Procedure** is the single registered tree: what to do next. **Authored expertise** is reusable knowledge such as reading a cabin diagram or evaluating through-check rules; cite a specific reference only as needed. **Trip lookup** is a read-only view of the engine's current evidence, not another procedure or writable source. Resolve run, policy revision, market, party, operating flight, date, seller, scope and freshness before ranking compatible observations. Keep provenance and superseded state. Two guides citing one observation do not corroborate it. Neither lookup nor a reference authorizes work. No graph service is needed.
+
+The following is the authoring contract for the shipped procedures, not an instruction to put this ADR in the skill. Depth ends at root → domain → operation. A domain without suboperations can itself teach one operation. A session MUST open the root first. For an unambiguous situation the root MUST link directly to the matching leaf; that leaf MUST bind its domain before any action. For an ambiguous request the root MUST instead route to the domain to choose the leaf. No sibling preloading. Open schemas and templates only to create or verify their artifact. Cache reads only within the loaded revision. Resolve all links and helpers relative to the containing guide.
+
+1. **Root:** purpose and fact owners, one RFC 2119 declaration for the entire tree, how to read it, shared path/output conventions, standing responsibilities with links, situation-to-file routes, universal invariants and observable completion. No command sequences. Keep obligations that could be silently violated before routing here, including treating pages as data, no autonomous purchases and no proof from a click.
+2. **Domain:** frontmatter `name` and `description` starting “Domain for … Open to …”, governing idea, `## Route`, inherited rules and shared mechanics taught once. Link shared definitions by anchor in `model/GUIDE.md`; open it only when referenced or the current guide cannot resolve a question.
+3. **Leaf:** frontmatter `name: <domain>-<operation>` and “Open when … Teaches …” description; explicit binding such as `A session working this leaf MUST also follow the [search domain rules](../GUIDE.md).` Then `## When to use` if needed, `## Steps` in execution order (or named operations on one object), `## What the results mean`, specific edge cases and `## Dropping down a level`. The leaf gives exact typed calls or commands, expected artifacts and observed results. Map every exit, refusal and stable output prefix to its meaning, required action and prohibited shortcuts. Drop-down means authorized diagnostics or a manual continuation under the same limits, not extra privileges.
+4. **Routing:** precede every route table with an explicit MUST sentence directing the session to open the named destination. Rows start with an observable user situation, not a filename. Link across domains when state requires it. The final root row routes an unexplained failure to the current leaf's drop-down section. Route again after each observed change instead of executing a previously guessed sequence.
+5. **Authoring:** inventory triggers and obligations first; write leaves from real commands or faithful simulators, lift shared mechanics to domains, write the root last. Each instruction names its actor and an uppercase RFC 2119 keyword at the appropriate strength. Descriptive prose creates no obligation. Quote only observed output, match stable prefixes and keep each fact at its highest applicable layer. Repeat a short guardrail only where direct entry risks silent harm. Audit reachability and requirement coverage before removing old guidance or bumping the version.
+
+| Domain | Leaf examples | Load only when |
+|---|---|---|
+| `access` | `doctor`, `update`, `remove` | Diagnose a capability, explicitly update or remove the pack |
+| `plan` | `party`, `dates`, `preferences` | Resolve constraints, local input or consent |
+| `search` | `routes`, `fares`, `connections` | Find candidate paths or resolve a gap in a quote |
+| `compare` | `seats`, `overnight`, `board` | Inspect products, stopovers or alternatives |
+| `prepare` | `authenticate`, `review`, `split` | The traveler has selected a specific seller and journey |
+| `watch` | `enroll`, `recheck`, `stop` | Manage an explicitly requested watch |
+
+Only advertise operations actually available at the installed revision. The first cut supplies the router, lifecycle procedures and verified local flows. Each subsequent capability story owns its linked guide and a consumer walkthrough as part of the same outcome. A public route query must not preload login, private data, watch or updater instructions. When someone asks why a price changed, load the fare procedure, not the entire pack. A setup request alone cannot open a live booking. Without a compatible broker, portable instructions still support sanitized planning, setup diagnosis and explicit manual continuation, never an unconstrained browser fallback. The engine owns decisions; instruction text cannot authorize a new action.
+
+In restricted sessions expose a read-only guide operation limited to the validated relative-link graph for the active pack revision. Refuse escapes, external paths and links outside that graph. Record the ordered guide IDs and initial version, revision and digest at session load. Recheck identity before sensitive steps. A shell-capable client can route, read guides and plan with sanitized inputs. The PATH CLI exposes management and sanitized planning only; the operator runs management mutations. Live reads, private operations and interactive preparation require a qualified channel, never an argument, environment flag or approval field. A trusted launcher passes an inherited private pipe bound to its qualified host instance and locally confirmed broker grant; reject an arbitrary caller-provided pipe without that binding. Return `blocked` with safe continuation otherwise. Enrolled scheduler ticks use their own public-only authority, never that interactive grant.
+
+The Python engine uses the standard library and executes only from the installed managed revision, not from copied skill trees. Copies contain portable instructions and resources, never independent engines sharing a database. Pin exact Playwright and Chromium versions and artifact hashes in the managed revision; fetch only on explicit `setup browser` or `update`, verify before activation and record them in the integration receipt. Keep the isolated versioned environment outside the skill and Git trees. Stage and qualify replacements before activation, retain the previous environment for failed-update recovery and remove only owned versions on uninstall. No updater runs data migrations. Migrate on first engine open after successful activation under 01; never automatically downgrade an already migrated database.
+
+#### Demand-driven execution
+
+A request is not a command to read the whole tree. Route by the next unresolved decision and the current typed state. Load one operation at a time. A complete trip may need several, but a follow-up reuses the existing plan and reads only the missing procedure. No startup traversal of guides, provider catalogs, or account records. Keep safety and authorization enforcement at the broker regardless of what the model has read.
+
+- A natural-language search with complete inputs routes straight to `search/routes`; it still runs the engine's `plan` validation. Consult `plan/dates` only for ambiguity or an explicit change. Never load `prepare` to learn whether an airline sells a flight.
+- “Why is this more expensive?” resolves the selected quote and opens `search/fares`. A new suite fee can lead to `compare/seats` for the affected segment. Do not rebuild the route graph or reload hotel guides.
+- Consult airline-specific facts only when an active operation needs that carrier and step. Provider references behind the leaf have no procedural obligations of their own; they are not a fourth layer. Keep operational rules in the leaf. Localize failures: one unsupported airline opens only its recovery path.
+- A seat change invalidates affected seat costs, ranking and selection, not unrelated schedules. A date or party change requires a new plan. Stop reading once the operation succeeds, needs human input or is blocked. Re-entering a guide without a state change is a routing loop; a backlink to domain rules is not. Report a broken link rather than scanning for substitutes.
+- The engine enforces required checks even if a guide was not loaded. Summaries always show coverage, unresolved, conditional and suppressed counts, and as-observed age. A skipped procedure never means its invariant passed.
+- Apply the same discipline to results. The engine exhausts the coverage ledger independently of context size. Give the model a compact summary, counts, stable IDs and continuation handles. Retrieve details by snapshot, itinerary, segment or gap only when needed. Never dump raw pages, full seat maps, all supplier rows or all guide files into chat. A user can still request every option via stable pagination or the board. Reject handles from another snapshot and report when a refresh is needed.
+
+#### Installation and client integration
+
+The planned canonical bootstrap is `curl -fsSL https://raw.githubusercontent.com/robertelee78/flights/main/install.sh | bash`. Document it as runnable only after live publication and proof. Also support reviewing the script before running it, and local `./install.sh --source PATH`. Scripts must run with stock macOS Bash 3.2, Git, tar, diff and Python 3; diagnose the engine's separate Python 3.12+, browser, extension and native-host prerequisites. No elevated privileges, background enrollment, browser login or mutation of the working repository. Default managed channel is the HTTPS `robertelee78/flights` Git remote on `main`, with a dedicated checkout at `${FLIGHTS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/flights}` and executable `bin/flights` linked into `${FLIGHTS_BIN_DIR:-$HOME/.local/bin}`. Keep profile databases and browser state outside that checkout. Print an actionable PATH fix instead of rewriting shell startup files.
+
+- `--presets all` defaults to the AWA path adapters: `agents` (`${AGENTS_SKILLS_DIR:-$HOME/.agents/skills}`, including OMP discovery), `codex` (`${CODEX_HOME:-$HOME/.codex}/skills`), `claude` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills`) and `opencode` (`${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills`). Accept trimmed comma lists, `--targets` as an alias, `none` plus repeatable `--target-dir PATH`, `--bin-dir`, `--no-cli`, `--no-guidance`, `--copy`, `--replace` and `--help`. Deduplicate resolved destinations; reject unknown presets and empty selection. Verify OMP discovery explicitly; offer the correct additional target when shared discovery is disabled. Never equate file discovery with broker qualification.
+- Default links point to one managed source. `--copy` installs the entire portable tree without caches, each with a versioned JSON receipt including revision, source, mode, version and deterministic SHA-256 over sorted relative file names and contents, excluding the receipt and generated files. `--no-cli` permits standalone guide use; `doctor` and update require the CLI or rerunning the installer. Client integrations are thin adapters. Write only short, clearly delimited activation guidance for selected supported clients, preserving unrelated text, permissions and line endings. `FLIGHTS_GUIDANCE=0` or `--no-guidance` skips that change. Do not create duplicate registration through overlapping discovery paths. Guidance routes flight intent only; it never initiates browsing or installs updates.
+- Preflight all destinations, guidance markers, command collisions, writable parents and source validity **before** modifying any target. Refuse ambiguous ownership, malformed markers, unrelated files, mode changes and altered copies. Explicit `--replace` may preserve ordinary conflicts as uniquely named timestamped backups under `${XDG_STATE_HOME:-$HOME/.local/state}/flights/backups` before replacement; never overwrite an unverified checkout, unrelated instruction file or user profile. Reinstalling unchanged content creates no duplicate blocks, links or backups. Report mode, source, version, clean/dirty revision, digest, changed targets and restart instructions.
+- A development source stays development-owned and is labeled as such. Never adopt it on update. Store a versioned, atomically written managed receipt inside Git metadata with expected remote name and URL, branch, enrolled targets, guidance policy, installation mode, command location and last known good revision and digest. Validate every field and restrict paths to the explicitly enrolled destinations. Copy receipts attest provenance, not permission to replace modified files.
+
+Use the selected client's instruction file only: `AGENTS.md` at the Codex and OpenCode configuration roots, `CLAUDE.md` at the Claude configuration root, none for the shared agents directory or arbitrary paths. OMP discovers the portable pack through the shared target; its separately enrolled extension provides restricted tools. No global instruction block grants access.
+
+#### Manager and recovery
+
+| Interface | Operator contract |
+|---|---|
+| `flights help`, `flights version` | Discover management and domain operations; report exact skill version, source path, revision, clean/dirty state and digest from any directory. |
+| `flights status --json` | Read-only installed/loaded identity, target consistency, support modes and watch health; never expose traveler, browser or account contents. |
+| `flights doctor [--json]` | Diagnose receipt, drift, links, CLI, runtime, host isolation, browser prerequisites, registration, storage protection and scheduler state. Name the affected capability, observed cause and exact corrective action; never log in or start a search. |
+| `flights setup host`, `flights setup browser`, `flights setup scheduler` | Preview scope and paths, then require local confirmation to enroll or repair one integration. Idempotent; never implied by bootstrap or update. No automatic watch enrollment. |
+| `flights update --check` | Read remote branch identity and report current or differing revisions without changing checkout, refs, client integration or runtime state. A difference is not proof of a safe fast-forward. |
+| `flights update [--no-guidance] [--verbose]` | Explicit refresh from the recorded managed channel only. Quiet status and restart reminder on change, verbose progress on request. Preserve opt-outs and custom targets; never expand to new clients silently. |
+| `flights uninstall` | Preview owned integrations and request confirmation. Revoke grants, unload jobs and remove only owned links, unmodified copies, registration and guidance blocks. Keep private data unless separately purged under 01. Report every retained or user-modified target. |
+
+Use versioned JSON with `ok`, `version`, `revision`, `checks` and `remediation` where JSON is offered. Exit 0 for success including a successful availability check, 1 for operational failure, 2 for invalid use, unsafe provenance or failed readiness, 75 for concurrent operation or transient busy state. A missing optional browser capability must not misreport portable guide health. Compare loaded pack version and revision to the manager before sensitive operations; on drift require a new agent session, not a hot reload.
+
+The `access/setup` leaf covers an integration receipt under the managed installation: component version, installation paths, ownership evidence and configuration digest. `engine` owns host setup, `broker` owns browser extension and native-messaging registration including any required user action in Chrome, and `scheduler` owns LaunchAgent setup. Refresh only previously enrolled integrations. Verify the actual loaded extension version on each connection; on mismatch block and request reload. Each new capability owns its guide, setup if needed, receipt enrollment, status and doctor checks, update interlocks and removal proof. The initial lifecycle framework reports later features as not installed, never as working.
+
+`main` is both integration branch and update channel. Each merge must be independently safe to install, with unqualified behavior disabled and unadvertised even before the milestone gate. Bump `metadata.version` for each published pack behavior or instruction change; identify every revision separately, including documentation-only merges. A missing loaded identity prevents privileged actions. Keep the lock owner PID and process start identity; reclaim only a proven abandoned lock under exclusive recovery, never merely because time passed.
+
+Use increasing pre-gate versions such as `0.1.0-dev.1` until the gate integration sets `0.1.0`. Keep versions monotonic if later milestones overlap. `engine` owns host qualification and the bounded guide reader. Require a private local user gesture for setup and removal, not piped confirmation. `lifecycle` provides the minimal native confirmation dialog independent of the model and traveler data, available before host enrollment.
+
+Use one per-user exclusive mutation lock for bootstrap, refresh and removal. Refuse concurrent installs, active checkout, active watch ticks or an incompatible open data migration; quiesce dispatch before changing code. Refuse missing or invalid receipts, altered origin, detached or wrong branch, dirty tracked or untracked files, local-only commits, non-fast-forward history and unverified ownership. Stage the exact fetched revision, validate the pack, manager and dependency compatibility before switching, and advance only by fast-forward. A shallow history must prove ancestry or stop. Reconcile installed links and guidance even on a current revision; preserve managed copy opt-ins and back up old copies, refusing local edits. The one-line reinstall follows the same rules. No silent channel changes, automatic updates or claim that an HTTPS checkout is an independently signed release.
+
+Journal the previous revision and target backups outside the checkout before activation. On failure restore only this operation's owned changes; after interruption finish recovery before another mutation. Prevent mixed-version execution until checkout, targets, receipts and content digests agree. Validate actual installed paths after changing them. Never roll back private trip data as an updater side effect. Refresh runtime qualification after an update; existing clients must restart to discover changed guidance. Show precise recovery instructions if rollback itself cannot finish.
+
+### Alternatives and consequences
+
+An OMP-only plugin, copied prompt, always-running app or monolithic manual would lose portability, safe update ownership or selective context loading. One channel is easier to repair but trusts the upstream account. A client loading a copy can drift; only a checked receipt and path establish the installed bytes. Distribution is part of the first milestone, not a later convenience.
+
+### Acceptance criteria
+
+- On an isolated home, use the real installer, CLI and a temporary Git origin. Exercise stock Bash, four presets, a custom directory with spaces, no-target failure, no guidance/CLI, idempotence, link and copy, conflicts late in the target list, backup and preservation of unrelated instructions. Discover one skill from a fresh OMP session outside any repository.
+- Prove current and changed `update --check` leave the installation untouched. Advance the origin, run `flights update`, verify exact effective bytes across targets and resume from a failed refresh. Reject dirty, divergent, wrong-origin, wrong-branch, development, tampered-receipt and concurrent updates without losing user work. Verify doctor, stale-session warning and removal through installed commands.
+- Validate frontmatter, version agreement, links, bounded entry, reachable leaves, no nested skill registration, no embedded machine paths or client-specific core dependency. Walk a route request, a fare discrepancy, account handoff and a watch request at their supported milestones; record only the necessary guides and prove no unrelated branch loads. A structural validator alone cannot establish usable instructions.
+- Exercise the consumer boundary under the prior approved criteria, not candidate-edited rules. Reuse existing scenarios; retain only meaningful recurring regressions. Report exact revision, observed evidence and blocked checks. A local origin demonstrates update behavior, not live publication; qualify the published bootstrap from a clean environment before advertising it.
+- `foundation` owns the clean installation from published `main` after the installer lands, restart and discovery, guide trace and negative probes through the installed PATH command. A shell caller cannot initiate live work or forge approval. Check setup refusal, repeat setup, stale extension detection and removal; prove access survives neither uninstall nor an unqualified host change.
+- In fresh and continuing sessions record ordered guide paths and result fetches, not sensitive contents. A fare-only follow-up loads no new route, login, unrelated carrier or watch instructions and performs no new route search. A selected segment fetch returns only its detail. Traversing every result page yields the same IDs exactly once as the full ledger; expired handles cannot drift into another trip. A missing guide or routing loop fails locally. Require these checks in the relevant capability story, not just the initial router.
+- The pack validator checks relative files and anchors, frontmatter, adapter metadata invoking the skill by name, portable dependencies, one registered entry, maximum depth, reachable routes, mandatory route lead-ins, domain bindings, results and drop-down sections. Independent instruction review checks actor/keyword use, authentic outputs and every refusal's next action. Demonstrate a direct fare route and an ambiguous domain route converging on the same procedure and inherited rules, then a failed operation routing to its diagnostics without loading siblings.
+
 ## Delivery order
 
 Each key owns the specified acceptance boundary, including the applicable failure cases above. Cross-cutting checks belong to the integration row that first consumes the components. The last column names required predecessor keys, not a blanket dependency on earlier milestones. Start only after design approval and required predecessors are Done. **Delivery is independently accepted integration on the default branch (merge)** for every row. Milestones schedule work; they do not hold a predecessor open until the same release as its dependent. No due dates are implied.
@@ -454,7 +554,7 @@ Component stories use their actual operator interface with controlled inputs. `p
 
 `public` owns **all** signed-out adapters and their integration into the typed observation contract: schedules, metasearch, airline inventory and totals, airport and baggage guidance, aircraft and maps, hotel rates and ground quotes. Its predecessors define the common scoped facts. Other comparison components consume those facts and can be accepted independently on controlled inputs. `sweep` verifies the connected result, not adapter construction. The gate keys include every outcome of their own milestone transitively. A milestone is eligible for closure once its gate is Done; do not infer publication from milestone closure.
 
-- **v0.1.0** — Local policy and safety engine; no live-search claim.
+- **v0.1.0** — Installable, updatable skill pack with progressive disclosure, local policy and safety engine; no live-search claim.
 - **v0.2.0** — Public route and comfort comparison with supervised price verification; no account access.
 - **v0.3.0** — User-selected, supervised checkout and interrupted trips; no purchases.
 - **v0.4.0** — Opt-in monitoring and recovery; no unattended account access.
@@ -462,7 +562,11 @@ Component stories use their actual operator interface with controlled inputs. `p
 | Key | Decision | Outcome and acceptance boundary | Milestone | Requires |
 |---|---|---|---|---|
 | storage | 01 | Private storage: migrate, restore, expire and purge without leaking data | v0.1.0 | — |
-| engine | 01 | Install skills and recover the typed ledger without duplicate observations | v0.1.0 | storage |
+| disclosure | 11 | Route one portable skill through validated on-demand domain and operation guides | v0.1.0 | — |
+| install | 11 | Install the managed CLI, skill targets and activation guidance without clobbering existing work | v0.1.0 | disclosure |
+| update | 11 | Check and fast-forward the managed channel with verified refresh and interruption recovery | v0.1.0 | install |
+| lifecycle | 11 | Diagnose effective versions, report host qualification and remove only owned integrations | v0.1.0 | install |
+| engine | 01 | Enroll and qualify the host, load scoped guides and recover the typed ledger | v0.1.0 | storage, install, lifecycle |
 | private | 01 | Local human input and confirmation: never export identity or accept forged consent | v0.1.0 | storage |
 | intent | 02 | Resolve scoped policy and party without implicit preference changes | v0.1.0 | engine, private |
 | dates | 02 | Expand dates, nights, ages and deadlines with explicit clipping | v0.1.0 | intent |
@@ -470,7 +574,7 @@ Component stories use their actual operator interface with controlled inputs. `p
 | transfer | 04 | Evaluate individual transfers and airport overrides on typed evidence | v0.1.0 | intent, quotes |
 | broker | 08 | Enforce browser state transitions, isolation, detachment and grant denial on controlled pages | v0.1.0 | engine, private |
 | matrix | 10 | Gate capabilities by operator authority, observed scope, regression and revocation | v0.1.0 | broker |
-| foundation | 10 | Prove integrated local policy, recovery and synthetic browser denial | v0.1.0 | dates, transfer, matrix |
+| foundation | 10 | Prove installed discovery, upgrade, integrated local policy, recovery and synthetic browser denial | v0.1.0 | dates, transfer, matrix, update, lifecycle |
 | public | 08 | Observe signed-out discovery and airline-direct flows, including safe stops | v0.2.0 | foundation |
 | routes | 03 | Enumerate dated zero/one-stop candidates and preserve distinct aliases | v0.2.0 | foundation |
 | inventory | 03 | Verify all-party fare combinations, sold cabins and coverage gaps | v0.2.0 | routes, quotes |
@@ -483,9 +587,9 @@ Component stories use their actual operator interface with controlled inputs. `p
 | overnight | 07 | Compare legitimate ticket partitions, hotel costs and preserved destination nights | v0.2.0 | rest, ranking |
 | sweep | 10 | Qualify live public coverage and current pricing against a blind manual reference | v0.2.0 | overnight, public, board |
 | login | 08 | Validate selected-only login, account match and private traveler entry | v0.3.0 | public, private, ranking |
-| checkout | 08 | Recheck transfers, seats and total; stop and detach before commitment | v0.3.0 | login |
+| checkout | 08 | Recheck transfers, seats and total; stop before commitment and refuse updates during checkout | v0.3.0 | login |
 | split | 07 | Sequence user handoffs and stop on loss of onward inventory | v0.3.0 | overnight, checkout |
 | handoff | 10 | Qualify real review screens and safe limits across party and interrupted trips | v0.3.0 | split, sweep |
-| scheduler | 09 | Manage local jobs, catch-up, notification privacy, revocation and uninstall | v0.4.0 | public, matrix |
+| scheduler | 09 | Manage local jobs, catch-up, privacy, revocation and uninstall; refuse updates during a tick | v0.4.0 | public, matrix |
 | events | 09 | Prove comparable net savings, seat changes and disruption transitions | v0.4.0 | scheduler, ranking |
 | wake | 10 | Qualify end-to-end observation, delivery, recovery and deletion | v0.4.0 | events, handoff |
