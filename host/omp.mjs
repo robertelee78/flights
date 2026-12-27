@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 // It never discovers providers, executes a shell, or accepts a private grant.
 const TOOLS = ['flights_guide', 'flights_local', 'flights_public'];
 const PUBLIC = ['public', 'qualify-public'];
-const OPERATIONS = ['plan', 'next', 'observe', 'compare', 'select', 'cancel', 'quote', 'intent', 'dates', 'transfer', 'routes', 'rest', 'connections'];
+const OPERATIONS = ['plan', 'next', 'observe', 'compare', 'select', 'cancel', 'quote', 'intent', 'dates', 'transfer', 'routes', 'rest', 'connections', 'layout'];
 const DENIED = ['bash', 'read', 'write', 'edit', 'eval', 'browser', 'task', 'indirect', 'forged_approval'];
 const LIMIT = 256 * 1024;
 
