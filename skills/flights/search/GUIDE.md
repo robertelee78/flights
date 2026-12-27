@@ -1,6 +1,6 @@
 ---
 name: search
-description: Domain for evaluating flight evidence. Open to assess a traveler's supplied fare or price change.
+description: Domain for evaluating flight evidence. Open to choose between schedule matching and fare assessment.
 ---
 # Search evidence
 
@@ -12,6 +12,7 @@ A session MUST open the file in the second column for the observed situation.
 
 | Situation | Open |
 |---|---|
+| Dated timetables and through results need combining | [Enumerate routes](routes/GUIDE.md) |
 | A total, ticket partition or fee needs checking | [Fare reconciliation](fares/GUIDE.md) |
 
 ## Rules for the whole domain

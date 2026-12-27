@@ -184,6 +184,12 @@ def execute(request):
             return expand(payload)
         except DateError as exc:
             raise Invalid(str(exc)) from None
+    if op == 'routes':
+        from flights.routes import RouteError, enumerate_routes
+        try:
+            return enumerate_routes(payload)
+        except RouteError as exc:
+            raise Invalid(str(exc)) from None
     if op == 'transfer':
         from flights.transfers import TransferError, evaluate
         try:

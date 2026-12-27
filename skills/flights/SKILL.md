@@ -2,7 +2,7 @@
 name: flights
 description: Use for flight planning, comparing supplied fares, resuming local research, checking a connection or diagnosing installed flight capabilities.
 metadata:
-  version: 0.1.0
+  version: 0.2.0-dev.1
 ---
 # Flights
 
@@ -35,6 +35,8 @@ A session MUST open the destination named in the second column for the situation
 | The traveler asks what works, what changed, or wants to disable an adapter | [Capabilities](access/capabilities/GUIDE.md) |
 | The operator wants to try the controlled browser or verify the handoff boundary | [Controlled browser](access/browser/GUIDE.md) |
 | The operator wants to remove the installation | [Remove](access/remove/GUIDE.md) |
+| Supplied schedules or through results need matching into dated routes | [Enumerate routes](search/routes/GUIDE.md) |
+| The traveler has search evidence but the question is unclear | [Search](search/GUIDE.md) |
 | A seller total, seat fee or change in price needs explaining | [Fare reconciliation](search/fares/GUIDE.md) |
 | The traveler wants to record, resume or compare a set of supplied options | [Local research](plan/research/GUIDE.md) |
 | The traveler wants to organize trip constraints | [Intake](plan/intake/GUIDE.md) |

@@ -37,7 +37,7 @@ To use the local engine directly, pipe one JSON request at a time to `flights lo
 printf '%s\n' '{"schema":"flights/v1","operation":"intent","run_id":"example","revision":1,"request_id":"first","payload":{"request":{"origin":"BOS","destination":"AMS"}}}' | flights local
 ```
 
-See [trip input](skills/flights/plan/intent/GUIDE.md), [date windows](skills/flights/plan/dates/GUIDE.md), [fare evidence](skills/flights/search/fares/GUIDE.md), [transfer rules](skills/flights/plan/transfer/GUIDE.md) and [local research](skills/flights/plan/research/GUIDE.md). Use opaque references, not passenger names, credentials or payment information. Saved preferences require a separate local decision.
+See [trip input](skills/flights/plan/intent/GUIDE.md), [date windows](skills/flights/plan/dates/GUIDE.md), [dated route matching](skills/flights/search/routes/GUIDE.md), [fare evidence](skills/flights/search/fares/GUIDE.md), [transfer rules](skills/flights/plan/transfer/GUIDE.md) and [local research](skills/flights/plan/research/GUIDE.md). Use opaque references, not passenger names, credentials or payment information. Saved preferences require a separate local decision.
 
 `flights setup browser` downloads hash-pinned browser dependencies after confirmation. Run `flights browser` for the controlled exercise in a dedicated profile, not your normal browser. Use `flights capabilities --json` for evidence and limitations. A successful practice run is not a booking.
 
