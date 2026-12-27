@@ -185,6 +185,15 @@ def execute(request):
             return expand(payload)
         except DateError as exc:
             raise Invalid(str(exc)) from None
+    if op == 'overnight':
+        from flights.overnight import OvernightError, evaluate
+        try:
+            result = evaluate(payload)
+        except OvernightError as exc:
+            raise Invalid(str(exc)) from None
+        if len(json.dumps(result)) > 240000:
+            raise Invalid('Overnight comparison exceeds the host budget. Split by hotel design or sale.')
+        return result
     if op in ('rank', 'results', 'choose'):
         from flights.ranking import RankingError, execute as ranking
         try:

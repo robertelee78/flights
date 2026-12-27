@@ -114,6 +114,21 @@ class Rest(unittest.TestCase):
         self.room['night'] = '2028-02-11'
         self.assertEqual(self.one()['state'], 'rejected')
 
+    def test_day_room_is_not_an_overnight_and_noon_is_not_following_morning(self):
+        self.data['arrival'].update(at='2028-02-11T08:00+00:00', travel_date='2028-02-10')
+        self.data['departure']['at'] = '2028-02-11T22:00+00:00'
+        self.room.update(last_checkin='2028-02-11T12:00+00:00', checkout_by='2028-02-11T23:00+00:00')
+        row = self.one()
+        self.assertEqual(row['state'], 'rejected')
+        self.assertIn('not_overnight_break', row['reasons'])
+        self.assertGreater(row['timeline']['conservative']['usable_minutes'], self.data['minimum_minutes'])
+        self.data['arrival']['at'] = '2028-02-11T00:15+00:00'
+        self.data['minimum_minutes'] = 180
+        self.data['departure']['at'] = '2028-02-11T12:00+00:00'
+        self.assertIn('not_overnight_break', self.one()['reasons'])
+        self.data['departure']['at'] = '2028-02-11T11:59+00:00'
+        self.assertEqual(self.one()['state'], 'verified')
+
     def test_unknown_preference_and_ignored_fields_cannot_be_promoted_or_echoed(self):
         self.room['child_ages'] = None
         result = evaluate(self.data, now=self.now)

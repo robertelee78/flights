@@ -38,6 +38,13 @@ def _window(value):
     return tuple(value)
 
 
+def _overnight(arrival, departure, zone):
+    """A local night, or an after-midnight continuation departing before noon."""
+    arrival, departure = (at.astimezone(ZoneInfo(zone)) for at in (arrival, departure))
+    days = (departure.date() - arrival.date()).days
+    return arrival < departure and (days == 1 or (days == 0 and departure.hour < 12))
+
+
 def _condition(value, reason, failures, gaps):
     _require(value is None or type(value) is bool)
     if value is False:
@@ -124,6 +131,8 @@ def _option(option, data, clock, now, scope):
         failures.append('airport_change')
     if data['departure']['at'][:10] != morning.isoformat():
         failures.append('not_next_day')
+    if not _overnight(arrival, departure, zone):
+        failures.append('not_overnight_break')
     if quotes._count(option['room_count']) != 1:
         failures.append('not_one_room')
     _require(type(option['suite']) is bool)

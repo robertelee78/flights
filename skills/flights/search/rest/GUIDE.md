@@ -8,7 +8,7 @@ A session working this leaf MUST also follow the [search domain rules](../GUIDE.
 
 ## Steps
 
-1. The session MUST confirm that this is a deliberate overnight at one airport. It MUST use the dated arrival and next day's departure, the actual party and approved hotel and transport rules. A session MUST NOT treat a midnight crossing alone as a hotel break.
+1. The session MUST confirm that this is a deliberate overnight at one airport. It MUST use the dated arrival and onward departure, the actual party and approved hotel and transport rules. A session MUST NOT treat a midnight crossing alone as a hotel break.
 2. The session MUST collect dated room and both ride observations from hotel and transport providers or private manual quotes. It MUST verify when the front desk and transport operate, entry feasibility, baggage disposition, access to necessities, bed setup, child restrictions, all taxes, fees and cancellation exposure. Unknown entry requirements require traveler confirmation, not legal advice.
 3. The session MUST use the [standard envelope](../../plan/GUIDE.md#shared-mechanics), operation `rest`, with the following exact payload fields. Identifiers are short non-identifying labels, never links or names of travelers.
 
@@ -21,13 +21,13 @@ A session working this leaf MUST also follow the [search domain rules](../GUIDE.
 | `minimum_minutes`, `minutes` | Required minimum or null; object with `deplane`, `entry`, `baggage`, `hotel_pickup`, `checkin`, `checkout`, `airport_pickup`, `airport_target`, `checkin_cutoff`, `bag_cutoff`, `security_walk`. Each duration is a nonnegative whole minute count, a `[low,high]` range or null. Zero means verified unnecessary. |
 | `options` | One to 32 alternatives described below. |
 
-Each option has `property`, `category`, `suite` (boolean), `room_count`, `night` (ISO local check-in date), `available` (room availability for that date, boolean or null), `guests` (approved capacity or null), `child_ages` (accepted ages for this party or null), `beds_ok` (boolean or null), `available_at`, `last_checkin`, `checkout_by` (local dated offsets or null), `cancellation` (term code or `unknown`), `hotel` (price), `to_hotel` and `to_airport` (rides).
+Each option has `property`, `category`, `suite` (boolean), `room_count`, `night` (ISO date of the reserved hotel night, which may precede late check-in), `available` (room availability for that date, boolean or null), `guests` (approved capacity or null), `child_ages` (accepted ages for this party or null), `beds_ok` (boolean or null), `available_at`, `last_checkin`, `checkout_by` (local dated offsets or null), `cancellation` (term code or `unknown`), `hotel` (price), `to_hotel` and `to_airport` (rides).
 
 Each ride has `mode`, `operating` (verified at these times, boolean or null), `capacity`, `bags`, `restraints` (supported counts or null), `minutes` (transit duration or range, null if unknown) and `quote` (price). For walking the session MUST verify the usable path and hours. A session MUST NOT infer an included transfer.
 
 Each price has `kind` (`manual` for a local quote, `hotel` for lodging or `ground` for either ride, including hotel cars), `locator` (opaque source reference), `observed_at` and `valid_until` (UTC epoch seconds; expiry may be null), `confidence` (`confirmed`, `inferred`, `unknown`, `conflicting`), `currency`, `total_minor` (whole-party minor units or null), `fees_included` (boolean or null). The session MUST use zero only for a verified inclusion or free service.
 
-4. The session MUST recheck a price after 15 minutes or at its earlier supplier expiry. For an after-midnight arrival the session MUST use the preceding hotel night, the actual morning departure and explicit late admission; it MUST NOT assume that a missed check-in remains available.
+4. The session MUST recheck a price after 15 minutes or at its earlier supplier expiry. For an after-midnight arrival and departure on the same date, the session MUST use the preceding hotel night, an onward departure before local noon and explicit late admission; it MUST NOT assume that a missed check-in remains available. An ordinary overnight crosses exactly one local date boundary.
 
 ## What the results mean
 
