@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+exec python3 -IB -c '
+import sys
+from pathlib import Path
+script = Path(sys.argv.pop(1)).resolve(strict=True)
+sys.path.insert(0, str(script.parents[1]))
+from flights.manager import main
+sys.exit(main(sys.argv[1:]))
+' "$0" "$@"

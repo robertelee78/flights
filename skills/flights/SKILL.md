@@ -2,7 +2,7 @@
 name: flights
 description: Use for sanitized flight planning intake or manual inspection of traveler-supplied evidence, and to identify unavailable flight capabilities.
 metadata:
-  version: 0.1.0-dev.1
+  version: 0.1.0-dev.2
 ---
 # Flights
 
@@ -28,11 +28,12 @@ A session MUST open the destination named in the second column for the situation
 
 | Situation | Open |
 |---|---|
+| The operator wants to identify the installed skill | [Installation identity](access/version/GUIDE.md) |
 | The traveler wants to organize trip constraints | [Intake](plan/intake/GUIDE.md) |
 | The traveler supplies a flight observation to inspect | [Evidence](plan/evidence/GUIDE.md) |
 | The request concerns planning but the next operation is unclear | [Planning](plan/GUIDE.md) |
 | A live search, booking, account operation or watch is requested | [Planning](plan/GUIDE.md#unavailable-capabilities) |
-| An operation fails without an explained result | The current leaf's [intake diagnostics](plan/intake/GUIDE.md#dropping-down-a-level) or [evidence diagnostics](plan/evidence/GUIDE.md#dropping-down-a-level), whichever is already open |
+| An operation fails without an explained result | The current leaf's “Dropping down a level” section; a session MUST NOT open a sibling to diagnose it. |
 
 ## Rules that hold everywhere
 

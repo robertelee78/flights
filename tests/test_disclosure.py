@@ -46,7 +46,6 @@ class DisclosureTests(unittest.TestCase):
     def test_unreachable_leaf_is_rejected(self):
         self.change('SKILL.md', '[Evidence](plan/evidence/GUIDE.md)', 'Evidence')
         self.change('SKILL.md', '[evidence](plan/evidence/GUIDE.md)', 'evidence')
-        self.change('SKILL.md', '[evidence diagnostics](plan/evidence/GUIDE.md#dropping-down-a-level)', 'evidence diagnostics')
         self.change('plan/GUIDE.md', '[Evidence](evidence/GUIDE.md)', 'Evidence')
         self.change('plan/GUIDE.md', '[evidence inspection](evidence/GUIDE.md)', 'evidence inspection')
         self.change('plan/intake/GUIDE.md', '[evidence inspection](../evidence/GUIDE.md)', 'evidence inspection')

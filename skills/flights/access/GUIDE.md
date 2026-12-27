@@ -1,0 +1,19 @@
+---
+name: access
+description: Domain for the local skill pack. Open to identify the installed version or diagnose a mismatch.
+---
+# Pack access
+
+Only the manager identifies the actual installed revision. Discovering a guide does not establish operational readiness.
+
+## Route
+
+A session MUST open the destination in the second column for the observed situation.
+
+| Situation | Open |
+|---|---|
+| Version, revision or source is unclear | [Installation identity](version/GUIDE.md) |
+
+## Rules for the whole domain
+
+The operator MUST run management mutations explicitly. A session MUST NOT request credentials or use a travel account to diagnose installation. A session MUST avoid disclosing the user's home path in shared reports.
