@@ -163,15 +163,19 @@ def _command(argv):
     parser.add_argument('action',nargs='?', choices=('status','disable','enable'),default='status')
     parser.add_argument('--json',action='store_true')
     parser.add_argument('--site', default=SITE)
-    parser.add_argument('--kind', choices=('departures','arrivals','carriers','schedule'))
+    parser.add_argument('--kind', choices=('departures','arrivals','carriers','schedule','one_way','return'))
     args = parser.parse_args(argv)
     from flights import browser_setup
     from flights.public_search import adapters, scope
     if not _known(args.site):
         raise manager.Refusal('Unknown site. Use flights capabilities status --json for the roster.')
     from flights.rosters import SITES, scope as roster_scope
-    if args.kind and args.kind not in SITES.get(args.site, ()):
-        raise manager.Refusal('Unsupported site and timetable operation.')
+    if args.kind in ('one_way','return') and args.site == 'condor':
+        from flights.ticket_search import scope as kind_scope
+    elif args.kind and args.kind not in SITES.get(args.site, ()):
+        raise manager.Refusal('Unsupported site and read operation.')
+    else:
+        kind_scope = roster_scope
     info = manager.load_receipt()
     receipt = info['integrations'].get('browser')
     if not receipt:
@@ -188,7 +192,7 @@ def _command(argv):
             if private.dialog('Re-enable this site?', args.site + '\nOld grants stay revoked. A fresh decision is required.') is not None:
                 matrix.set_enabled(args.site,True)
         context = fixture_context() if args.site == SITE else scope(args.site)
-        report = matrix.report(roster_scope(args.site, args.kind) if args.kind else context)
+        report = matrix.report(kind_scope(args.site, args.kind) if args.kind else context)
         if args.site != SITE:
             report['continuation'] = 'Only the named public read is in scope. A lead is not a verified fare.'
     report['site'] = args.site

@@ -239,6 +239,24 @@ def execute(request):
             return evaluate(payload)
         except RestError as exc:
             raise Invalid(str(exc)) from None
+    if op in ('partitions', 'ticket-prices'):
+        from flights import partitions, ticket_prices
+        from flights.routes import RouteError
+        from flights.quotes import QuoteError
+        try:
+            if op == 'partitions':
+                return partitions.execute(request)
+            if not {'plan_id', 'design_id'} <= payload.keys():
+                raise Invalid('Select a current ticket design before pricing.')
+            with Storage() as store:
+                selected = partitions.resolve(store, request, payload['plan_id'], payload['design_id'])
+                evidence = {k:v for k,v in payload.items() if k not in ('plan_id','design_id')}
+                result = ticket_prices.evaluate(*selected, evidence, int(store.clock()))
+            if len(json.dumps(result)) > 240000:
+                raise Invalid('Ticket evidence exceeds the host limit. Reduce optional detail, not party or ticket scope.')
+            return result
+        except (RouteError, QuoteError) as exc:
+            raise Invalid(str(exc)) from None
     if op == 'network':
         from flights import network
         from flights.dates import DateError

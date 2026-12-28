@@ -148,16 +148,40 @@ def walk(runtime):
             expected = 'ok' if scenario == 'normal' else 'cancelled' if scenario == 'cancel' else 'blocked'
             assert result['status'] == expected and result['disposed'] is True
         evidence['cases'].append('fresh_public_context_twice_auth_challenge_account_cancel_disposed')
-        for content, reason in [('<h1>Flight schedule</h1>', None), ('<h1>Access Restricted</h1>', 'authentication-or-challenge'),
-                                ('<input type="password">', 'authentication-or-challenge')]:
+        for content, reason in [
+            ('<a>Sign in</a><h1>Flight schedule</h1><input type="password" hidden>', None),
+            ('<h1>Access Restricted</h1>', 'access-denied-message'),
+            ('<title>Request blocked</title>', 'access-denied-message'),
+            ('<h1>Too many requests</h1>', 'rate-limited'),
+            ('<input type="password">', 'password-field-visible'),
+            ('<input autocomplete="one-time-code">', 'one-time-code-visible'),
+            ('<p>Enter your verification code</p>', 'login-prompt-visible'),
+            ('<p>Welcome back, Sample</p>', 'account-indicator-visible'),
+            ('<iframe title="CAPTCHA"></iframe>', 'verification-frame-visible'),
+            ('<button data-sitekey="synthetic">Check</button>', 'verification-widget-visible'),
+            ('<p>Verify you are human</p>', 'verification-message-visible'),
+            (401, 'http-401'), (403, 'http-403'), (429, 'rate-limited'), (502, 'http-502'),
+        ]:
             with visit(str(chromium), directory, ('controlled.invalid',), lambda: True) as web:
-                web.page.context.route('**/*', lambda route: route.fulfill(status=200, content_type='text/html', body=content))
+                status, body = (content, '<h1>Site unavailable</h1>') if isinstance(content,int) else (200, content)
+                web.page.context.route('**/*', lambda route: route.fulfill(status=status, content_type='text/html', body=body))
                 try:
                     page = web.open('https://controlled.invalid/flight')
                     assert reason is None and page.get_by_role('heading').inner_text() == 'Flight schedule'
                 except Stop as exc:
                     assert exc.reason == reason and reason is not None
             assert web.page.is_closed()
+        # Chromium can abort navigation for an empty HTTP error page before
+        # supplying a Response. Do not ascribe a login requirement to that.
+        try:
+            with visit(str(chromium), directory, ('controlled.invalid',), lambda: True) as web:
+                web.page.context.route('**/*', lambda route: route.fulfill(status=401, content_type='text/html', body=''))
+                web.open('https://controlled.invalid/empty')
+                raise AssertionError('Empty error page was accepted')
+        except Stop as exc:
+            assert exc.reason in ('http-401', 'page-unavailable')
+        assert web.page.is_closed()
+        evidence['cases'].append('anonymous_stop_signals_distinguished_no_login_inference')
         evidence['cases'].append('attended_adapter_denies_challenge_and_login_and_disposes')
     return evidence
 

@@ -2,7 +2,7 @@
 name: flights
 description: Use for flight planning, public schedule and fare searches, comparing supplied fares, resuming local research, checking a connection or diagnosing installed flight capabilities.
 metadata:
-  version: 0.2.0-dev.16
+  version: 0.2.0-dev.17
 ---
 # Flights
 
@@ -40,7 +40,10 @@ A session MUST open the destination named in the second column for the situation
 | A specific seller, airport board, flight detail or published tariff needs checking | [Read a public source](search/public/GUIDE.md) |
 | The traveler wants a one-off check of supplied nonstop or single-connection routes only | [Check supplied routes](search/routes/GUIDE.md) |
 | An overnight connection needs a room, rest window or ground transfer check | [Overnight rest](search/rest/GUIDE.md) |
-| The traveler wants a stopover versus same-day comparison or alternative ticket partitions | [Overnight ticket options](compare/overnight/GUIDE.md) |
+| The traveler wants to compare stops involving a hotel | [Overnight ticket options](compare/overnight/GUIDE.md) |
+| The traveler needs through and separate ticket combinations for selected routes | [Design ticket partitions](search/partitions/GUIDE.md) |
+| A selected ticket design needs real airline prices or an all-party cash total | [Check ticket prices](search/ticket-prices/GUIDE.md) |
+| Children are traveling or a saved traveler needs checking or updating | [Private traveler details](plan/travelers/GUIDE.md) |
 | The traveler needs to make a same-day connection on separate tickets | [Check a self-transfer](search/boundary/GUIDE.md) |
 | Dated routes need independent terminal, bag and ticket evidence | [Bind connection facts](search/connections/GUIDE.md) |
 | The cabin sold, aircraft configuration or an equipment change needs checking | [Resolve layout](search/layout/GUIDE.md) |

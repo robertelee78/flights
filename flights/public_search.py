@@ -35,13 +35,17 @@ def adapters():
     return {site: module for module in modules for site in module.SITES}
 
 
+def digest(adapter, *dependencies):
+    value = hashlib.sha256()
+    for name in ('public_search.py', 'public_web.py', Path(adapter.__file__).name, *dependencies):
+        value.update(Path(__file__).with_name(name).read_bytes())
+    return value.hexdigest()
+
+
 def scope(site):
     adapter = adapters()[site]
-    digest = hashlib.sha256()
-    for name in ('public_search.py', 'public_web.py', Path(adapter.__file__).name):
-        digest.update(Path(__file__).with_name(name).read_bytes())
     terms, restriction = TERMS.get(site, (adapter.SITES[site][0], 'unverified'))
-    return capabilities.Context(site, digest.hexdigest(), 'public-v1', market='US', locale='en-US',
+    return capabilities.Context(site, digest(adapter), 'public-v1', market='US', locale='en-US',
                                 terms=terms.replace('/', '.'), restrictions=restriction)
 
 
@@ -128,7 +132,10 @@ def _details(query, trial):
 
 def _read(query, paths, generation):
     site = query['site']
-    adapter = adapters()[site]
+    if query.get('kind') == 'ticket':
+        from flights import condor_ticket as adapter
+    else:
+        adapter = adapters()[site]
     matrix = capabilities.Matrix(paths['data'])
     active = lambda: matrix.switch(site) == (True, generation)
     if not active():
@@ -290,7 +297,14 @@ def respond(raw, current, board):
         request = json.loads(raw, object_pairs_hook=engine._unique, parse_constant=engine._invalid_number)
         engine._validate_request(request)
         response.update({k: request[k] for k in ('request_id', 'operation', 'run_id', 'revision')})
-        if request['operation'] in ('rosters', 'qualify-rosters', 'roster-page'):
+        if request['operation'] == 'travelers':
+            from flights.travelers import execute
+            response['authority'] = 'local-only'
+            result = execute(request, current)
+        elif request['operation'] in ('ticket-search','qualify-ticket'):
+            from flights.ticket_search import execute
+            result = execute(request, current)
+        elif request['operation'] in ('rosters', 'qualify-rosters', 'roster-page'):
             from flights.rosters import execute
             result = execute(request, current)
         elif request['operation'] == 'board':
@@ -305,6 +319,8 @@ def respond(raw, current, board):
     if response['status'] != 'ok':
         response['next'] = ('Restart with a qualified flights session.' if response.get('reason') == 'qualified-session-required'
                             else 'Stop this source. Inspect the gap or continue manually; do not infer no service.')
+        if response['authority'] == 'local-only':
+            response['next'] = 'Leave ages unresolved until the traveler completes private review.'
         if response['authority'] == 'read-only':
             response['next'] = 'Refresh the comparison if stale. Use the qualified session; no choice was made.'
     return response

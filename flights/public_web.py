@@ -27,6 +27,16 @@ _CHALLENGE = re.compile(r'^(?:access denied|access restricted|request blocked|se
                         r'unusual traffic|please complete the security check|too many requests)\b', re.I)
 _AUTH = re.compile(r'^(?:log ?out|sign out|welcome back, .+|my profile|enter (?:a |your )?(?:password|verification code))$', re.I)
 _COOKIE = re.compile(r'^(?:accept|allow)(?: all)?(?: cookies)?$', re.I)
+_GATE_CONTROLS = (
+    ('input[type=password]:visible', 'password-field-visible'),
+    ('input[autocomplete=one-time-code]:visible', 'one-time-code-visible'),
+    ('iframe[title*="challenge" i]:visible, iframe[title*="captcha" i]:visible', 'verification-frame-visible'),
+    ('[data-sitekey]:visible', 'verification-widget-visible'),
+)
+_GATE_SELECTOR = ', '.join(selector for selector, _ in _GATE_CONTROLS)
+_DENIAL = re.compile(r'^(?:access denied|access restricted|request blocked)\b', re.I)
+_LIMIT = re.compile(r'^too many requests\b', re.I)
+_PROMPT = re.compile(r'^(?:enter (?:a |your )?(?:password|verification code))$', re.I)
 
 
 def allowed(url, hosts):
@@ -87,8 +97,10 @@ class Web:
         if not allowed(url, self.hosts):
             raise Stop('navigation-denied')
         response = self.page.goto(url, wait_until='domcontentloaded')
-        if not response or response.status >= 400:
-            raise Stop('rate-limited' if response and response.status == 429 else 'page-denied')
+        if not response:
+            raise Stop('navigation-response-missing')
+        if response.status >= 400:
+            raise Stop('rate-limited' if response.status == 429 else f'http-{response.status}')
         return self.check()
 
     def check(self):
@@ -96,13 +108,23 @@ class Web:
         page = self.page
         if not allowed(page.url, self.hosts) or len(page.context.pages) != 1:
             raise Stop('navigation-denied')
-        if page.locator('input[type=password]:visible, input[autocomplete=one-time-code]:visible, '
-                        'iframe[title*="challenge" i]:visible, iframe[title*="captcha" i]:visible, '
-                        '[data-sitekey]:visible').count() or _CHALLENGE.search(page.title().strip()):
-            raise Stop('authentication-or-challenge')
-        if (page.get_by_text(_AUTH).filter(visible=True).count()
-                or page.get_by_text(_CHALLENGE).filter(visible=True).count()):
-            raise Stop('authentication-or-challenge')
+        # Emit the signal, not an inferred cause. Never copy prompt text,
+        # account identifiers, page URLs or form values into diagnostics.
+        if page.locator(_GATE_SELECTOR).count():
+            for selector, reason in _GATE_CONTROLS:
+                if page.locator(selector).count():
+                    raise Stop(reason)
+            raise Stop('verification-control-changed')
+        title = page.title().strip()
+        if _CHALLENGE.search(title) or page.get_by_text(_CHALLENGE).filter(visible=True).count():
+            for pattern, reason in ((_DENIAL, 'access-denied-message'), (_LIMIT, 'rate-limited')):
+                if pattern.search(title) or page.get_by_text(pattern).filter(visible=True).count():
+                    raise Stop(reason)
+            raise Stop('verification-message-visible')
+        if page.get_by_text(_AUTH).filter(visible=True).count():
+            if page.get_by_text(_PROMPT).filter(visible=True).count():
+                raise Stop('login-prompt-visible')
+            raise Stop('account-indicator-visible')
         self._guard()
         return page
 

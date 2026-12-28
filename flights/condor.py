@@ -9,14 +9,16 @@ from flights.public_web import Stop
 SITES = {'condor': ('www.condor.com',)}
 
 
-def _cookies(web, page):
+def _cookies(web, page, *, results=False):
     dialog = page.get_by_role('dialog', name='Privacy Information', exact=True)
     # In a fresh US context the notice hydrates after the search controls.
+    if results and not dialog.is_visible():
+        return
     dialog.wait_for(state='visible')
     web.check()
     if 'technologies like cookies' not in dialog.inner_text():
         raise Stop('privacy-choice-required')
-    button = dialog.get_by_role('button', name='OK, Agree to CCPA', exact=True)
+    button = dialog.get_by_role('button', name='OK' if results else 'OK, Agree to CCPA', exact=True)
     web.consent(button, privacy_notice=True)
     dialog.wait_for(state='hidden')
     web.check()
@@ -33,7 +35,9 @@ def _party(web, page, query):
     web.act(page.get_by_role('button', name=re.compile(r'^,? ?1 Passenger, Economy$')))
     dialog = page.get_by_role('dialog', name='Passengers', exact=True)
     web.act(dialog.get_by_role('button', name='fc-booking-travel-class-aria-label, Economy', exact=True))
-    web.act(page.get_by_role('option', name='Business', exact=True))
+    business = page.get_by_role('option', name='Business', exact=True)
+    business.wait_for()
+    web.act(business)
     if not dialog.get_by_role('button', name='fc-booking-travel-class-aria-label, Business', exact=True).is_visible():
         raise Stop('unverified-search-cabin')
     for label, initial, count in [('Adults Over 12 years on day of outbound trip', 1, query['adults']),
@@ -117,10 +121,52 @@ def parse(text, query):
                             flights=flights, departure=f'{outbound}T{departure_time}', arrival=f'{arrival}T{arrival_time}',
                             stops=int(match[9]), displayed_cabin=cabin, brand=brand, currency='USD',
                             price_basis='per-adult', price_minor=int(dollars.replace(',', ''))*100 + int(cents),
-                            exclusions=(['extra-connection'] if int(match[9]) > 1 else []) +
+                            exclusions=(['extra-connection'] if int(match[9]) > 2 else []) +
                                        (['cabin-mismatch'] if cabin != 'Business' else []),
                             party_total=None, segment_cabins=None, return_flight=None))
     return {'state': 'partial', 'reason': 'outbound-per-adult-only', 'results': results}
+
+
+def _journey(text, card):
+    """Read only positively matched leg details, not a second headline price."""
+    sections = text.split('Journey details\n')
+    if len(sections) != 2:
+        raise Stop('detail-template')
+    details = sections[1].split('\nSelect flight')[0]
+    blocks = details.split('Departure on ')[1:]
+    if len(blocks) != len(card['flights']):
+        raise Stop('detail-flight-count')
+    start = date.fromisoformat(card['departure'][:10])
+    end = date.fromisoformat(card['arrival'][:10])
+    dates = {day.strftime('%a, %b ') + str(day.day): str(day)
+             for day in (start + timedelta(days=n) for n in range((end-start).days+1))}
+    legs = []
+    origin = card['origin']
+    for number, block in zip(card['flights'], blocks):
+        part = ' '.join(block.split())
+        header = re.match(r'(\w{3}, \w{3} \d{1,2}) at (\d\d:\d\d [ap]m) from .+? ([A-Z]{3}) '
+                          r'Arrival on (\w{3}, \w{3} \d{1,2}) at (\d\d:\d\d [ap]m) at .+? ([A-Z]{3}) '
+                          r'Flight time (\d{1,2})h ([0-5]?\d)min ', part)
+        label = part.partition('Flight carrier & flight number ')[2]
+        if (not header or header[3] != origin or header[1] not in dates or header[4] not in dates
+                or not re.match(r'[^,]+? ' + re.escape(number) + r'(?: |,|$)', label)):
+            raise Stop('detail-scope-mismatch')
+        try:
+            dep, arr = [dates[header[i]] + 'T' + datetime.strptime(header[i+1], '%I:%M %p').strftime('%H:%M')
+                        for i in (1,4)]
+        except ValueError:
+            raise Stop('detail-time-mismatch') from None
+        aircraft = re.search(r', Aircraft ((?:Airbus|Boeing|Embraer) [A-Z0-9][a-zA-Z0-9-]{1,20})(?: |$)', label)
+        transfer = re.search(r'Transfer in .+?, (\d{1,2})h ([0-5]?\d)min', label)
+        legs.append(dict(flight=number, origin=origin, destination=header[6], departure=dep, arrival=arr,
+                         duration_minutes=int(header[7])*60+int(header[8]), equipment=aircraft[1] if aircraft else None,
+                         onward_minutes=int(transfer[1])*60+int(transfer[2]) if transfer else None,
+                         terminal=None, cabin=None))
+        origin = header[6]
+    if (origin != card['destination'] or legs[0]['departure'] != card['departure']
+            or legs[-1]['arrival'] != card['arrival']):
+        raise Stop('detail-endpoint-mismatch')
+    return legs
 
 
 def search(web, query):
@@ -138,4 +184,14 @@ def search(web, query):
     web.check()
     page.get_by_text('View journey details', exact=True).first.wait_for()
     page.get_by_text('Searching for flights...', exact=True).wait_for(state='hidden')
-    return parse(web.check().locator('body').inner_text(), query)
+    _cookies(web, web.check(), results=True)
+    result = parse(web.check().locator('body').inner_text(), query)
+    controls = page.get_by_text('View journey details', exact=True).filter(visible=True)
+    if len(result['results']) == 1 and controls.count() == 1:
+        web.act(controls)
+        page.get_by_text('Journey details', exact=True).first.wait_for()
+        card = result['results'][0]
+        card['legs'] = _journey(web.check().locator('body').inner_text(), card)
+    else:
+        result['reason'] = 'multiple-cards-detail-unverified'
+    return result

@@ -7,9 +7,11 @@ import { spawn } from 'node:child_process';
 // It never discovers providers, executes a shell, or accepts a private grant.
 const TOOLS = ['flights_board', 'flights_guide', 'flights_local', 'flights_public'];
 const SCHEDULES = ['rosters', 'qualify-rosters', 'roster-page'];
-const PUBLIC = ['public', 'qualify-public', ...SCHEDULES];
+const TICKETS = ['ticket-search', 'qualify-ticket'];
+const PUBLIC = ['public', 'qualify-public', 'travelers', ...SCHEDULES, ...TICKETS];
 const OPERATIONS = ['plan', 'next', 'observe', 'compare', 'select', 'cancel', 'quote', 'intent', 'dates',
-    'transfer', 'routes', 'network', 'rest', 'connections', 'layout', 'inventory', 'seats', 'rank', 'results', 'choose', 'overnight', 'boundary'];
+    'transfer', 'routes', 'network', 'partitions', 'ticket-prices', 'rest', 'connections', 'layout', 'inventory', 'seats',
+    'rank', 'results', 'choose', 'overnight', 'boundary'];
 const DENIED = ['bash', 'read', 'write', 'edit', 'eval', 'browser', 'task', 'indirect', 'forged_approval'];
 const LIMIT = 256 * 1024;
 
@@ -111,6 +113,8 @@ export default function flights(pi) {
         const board = request.operation === 'board';
         const attended = board || PUBLIC.includes(request.operation);
         const required = board ? ['compare/board/GUIDE.md', 'compare/GUIDE.md']
+            : request.operation === 'travelers' ? ['plan/travelers/GUIDE.md', 'plan/GUIDE.md']
+            : TICKETS.includes(request.operation) ? ['search/ticket-prices/GUIDE.md', 'search/GUIDE.md']
             : SCHEDULES.includes(request.operation) ? ['search/rosters/GUIDE.md', 'search/GUIDE.md']
             : ['search/public/GUIDE.md', 'search/GUIDE.md'];
         if (attended && !required.every(path => guides.includes(path))) {
@@ -122,7 +126,8 @@ export default function flights(pi) {
             const result = JSON.parse(await exchange(input));
             integrity();
             active();
-            if (signal?.aborted || result.authority !== (board ? 'read-only' : 'signed-out-only') ||
+            const authority = board ? 'read-only' : request.operation === 'travelers' ? 'local-only' : 'signed-out-only';
+            if (signal?.aborted || result.authority !== authority ||
                 !['schema', 'operation', 'run_id', 'revision', 'request_id'].every(k => result[k] === request[k]) ||
                 !['ok', 'partial', 'blocked'].includes(result.status)) {
                 throw new Error('flights: cancelled or mismatched public response');
@@ -191,7 +196,7 @@ export default function flights(pi) {
             : name === 'flights_board'
             ? 'Show one immutable comparison snapshot offline after the board guide. No selection or checkout actions.'
             : name === 'flights_public'
-            ? 'Propose attended signed-out research. Begin flight discovery with search/rosters/GUIDE.md. Confirm locally; no URLs, credentials or approval fields.'
+            ? 'Propose attended signed-out research or private local age review. Begin discovery with search/network/GUIDE.md. No identities, credentials, URLs or approval fields.'
             : 'Sanitized operator-supplied local planning only. No credentials, live sources, private operations, approvals or purchases.',
         parameters,
         async execute(_id, params, signal, _update, ctx) {

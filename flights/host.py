@@ -53,6 +53,7 @@ def _snapshot(root):
     files = [Path('bin/flights'), Path(EXTENSION)]
     files.extend(path.relative_to(root) for path in sorted((root / 'flights').glob('*.py')))
     files.extend(path.relative_to(root) for path in sorted((root / 'scripts').glob('*.py')))
+    files.extend(path.relative_to(root) for path in sorted((root / 'native').glob('*.swift')))
     files.extend(path.relative_to(root) for path in sorted((root / 'skills/flights').rglob('*')) if path.is_file())
     assets = {path.as_posix(): _hash(_file(root, path.as_posix())) for path in files}
     return {'identity': {key: identity[key] for key in ('version', 'revision', 'digest')}, 'assets': assets}
