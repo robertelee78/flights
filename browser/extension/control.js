@@ -1,8 +1,9 @@
 'use strict';
 let busy = false;
-chrome.tabs.getCurrent().then(tab => {
-  document.getElementById('exercise').hidden = !tab;
-  document.getElementById('signin').hidden = Boolean(tab);
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (sender.id === chrome.runtime.id && !sender.tab && typeof message.trialStatus === 'string') {
+    document.getElementById('signin-state').textContent = message.trialStatus;
+  }
 });
 for (const button of document.querySelectorAll('button[data-operation]')) {
   button.addEventListener('click', async event => {

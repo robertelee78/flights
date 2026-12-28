@@ -60,6 +60,33 @@ def walk(runtime):
                 evidence['transport'] = 'local-pipe-no-debug-port'
                 control = context.new_page()
                 control.goto(EXTENSION_ORIGIN+'control.html')
+                # Exercise the real toolbar shortcut in this temporary browser
+                # only. No external network, real account or web sign-in here.
+                context.route('https://www.delta.com/**', lambda route: route.fulfill(
+                    status=200, content_type='text/html', body='<h1>Offline handoff fixture</h1>'))
+                with context.expect_page() as opened:
+                    control.get_by_role('button',name='Open Delta',exact=True).click()
+                trial = opened.value
+                trial.wait_for_url('https://www.delta.com/',timeout=8000)
+                expect(trial.get_by_role('heading')).to_have_text('Offline handoff fixture')
+                trial.bring_to_front()
+                shortcut = base/'shortcut.swift'
+                shortcut.write_text('''import CoreGraphics
+import Foundation
+let pid = pid_t(CommandLine.arguments[1])!
+for down in [true, false] {
+    let key = CGEvent(keyboardEventSource: nil, virtualKey: 16, keyDown: down)!
+    key.flags = [.maskCommand, .maskShift]
+    key.postToPid(pid)
+}
+''')
+                for expected in ('Sign in yourself', 'Account confirmed by traveler'):
+                    subprocess.run(['/usr/bin/xcrun','swift',str(shortcut),str(pid)], check=True, timeout=30)
+                    expect(control.locator('#signin-state')).to_contain_text(expected,timeout=10000)
+                assert json.loads((data/'signin-status.json').read_text())['phase']=='account_confirmed_by_traveler'
+                trial.close()
+                control.bring_to_front()
+                evidence['cases'].append('offline_toolbar_manual_return_native_transport')
                 fixture = None
                 def perform(label, expected=None):
                     # Match result changes even when a preceding result is already present.

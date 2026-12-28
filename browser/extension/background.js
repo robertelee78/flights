@@ -107,32 +107,54 @@ function cancelTrial() {
   trialEpoch++;
   if (prior) request('cancel', prior, 'flights-signin/v1').catch(() => {});
 }
-async function signIn(operation) {
-  if (!['start', 'return'].includes(operation)) {
-    cancelTrial();
-    return {status: 'detached', reason: 'cancelled'};
-  }
-  const [tab] = await chrome.tabs.query({active:true, lastFocusedWindow:true});
-  const origin = tab?.url && new URL(tab.url).origin;
+function feedback(tabId, text, badge) {
+  chrome.runtime.sendMessage({trialStatus:text}).catch(() => {});
+  chrome.action.setBadgeText({tabId, text:badge}).catch(() => {});
+  chrome.action.setTitle({tabId, title:text}).catch(() => {});
+}
+let confirming = false;
+chrome.action.onClicked.addListener(async tab => {
+  if (confirming) return;
+  const origin = tab.url && new URL(tab.url).origin;
   if (!['https://www.delta.com', 'https://www.virginatlantic.com'].includes(origin) ||
       tab.pendingUrl || tab.status !== 'complete' ||
-      (operation === 'return' && (trial?.tab !== tab.id || trial.origin !== origin))) {
+      (trial && (trial.tab !== tab.id || trial.origin !== origin))) {
     cancelTrial();
-    return {status:'blocked', reason:'approved_airline_tab_required'};
+    feedback(tab.id, 'Open the correct airline tab and wait for it to load.', '!');
+    return;
   }
+  confirming = true;
   detach();
-  const epochAtStart = ++trialEpoch;
+  const operation = trial ? 'return' : 'start';
+  const generation = ++trialEpoch;
   trial = {tab:tab.id, origin};
-  const reply = await request(operation, trial, 'flights-signin/v1');
-  if (epochAtStart !== trialEpoch) return {status:'blocked', reason:'interrupted'};
-  if (reply.reason !== 'manual_sign_in') trial = null;
-  return {status:reply.status, reason:reply.reason};
-}
+  try {
+    feedback(tab.id, 'Check the private Flights dialog on this Mac.', '…');
+    const reply = await request(operation, trial, 'flights-signin/v1');
+    if (generation !== trialEpoch) return;
+    if (reply.reason === 'manual_sign_in') {
+      feedback(tab.id, 'Sign in yourself, then click Flights again to confirm.', 'Back');
+      return;
+    }
+    trial = null;
+    if (reply.reason === 'account_confirmed_by_traveler') {
+      feedback(tab.id, 'Account confirmed by traveler. Flights is detached.', 'OK');
+    } else {
+      feedback(tab.id, 'Check stopped: ' + reply.reason, '!');
+    }
+  } catch {
+    cancelTrial();
+    feedback(tab.id, 'Native connection unavailable. Check Flights setup.', '!');
+  } finally {
+    confirming = false;
+  }
+});
 
 async function control(operation) {
   if (operation === 'open-delta' || operation === 'open-virgin') {
     const url = operation === 'open-delta' ? 'https://www.delta.com/' : 'https://www.virginatlantic.com/';
-    await chrome.tabs.create({url});
+    const tab = await chrome.tabs.create({url:'about:blank', active:true});
+    await chrome.tabs.update(tab.id, {url});
     return {status:'detached', reason:'navigation_requested'};
   }
   if (operation === 'open') {
@@ -196,8 +218,7 @@ async function control(operation) {
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.url !== CONTROL || !message || Object.keys(message).join(',') !== 'operation') return false;
   if (typeof message.operation !== 'string') return false;
-  const pendingResult = !sender.tab && message.operation.startsWith('signin-')
-    ? signIn(message.operation.slice(7)) : control(message.operation);
+  const pendingResult = control(message.operation);
   pendingResult.then(result => respond(result), error => {
     detach(); request('interrupt').catch(() => {});
     const reason = ['native_host_missing', 'native_disconnected', 'no_fixture', 'page_timeout',

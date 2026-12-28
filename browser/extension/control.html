@@ -1,16 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Flights controlled broker</title><link rel="stylesheet" href="panel.css"></head>
 <body><h1>Flights</h1>
-<section id="signin" hidden>
-<h2>Manual sign-in check</h2>
-<p>Delta or Virgin Atlantic only. Sign in yourself. No page contents, passwords or account details are read.</p>
-<button data-operation="signin-start">Start manual sign-in</button>
-<button data-operation="signin-return">I’m back · confirm account</button>
-<button data-operation="signin-cancel">Cancel check</button>
-</section>
 <section id="exercise">
 <h2>Manual sign-in check</h2>
-<p>After browser startup, open the airline here. On the airline tab use the Flights toolbar icon to start, then return after signing in yourself.</p>
+<p>Open the airline below. On that tab, press Command–Shift–Y or click Flights in the extensions menu. Confirm locally, sign in yourself, then repeat the shortcut to confirm the account. No page contents are read.</p>
+<output id="signin-state" aria-live="polite">Not started</output>
 <button data-operation="open-delta">Open Delta</button>
 <button data-operation="open-virgin">Open Virgin Atlantic</button>
 <h2>Synthetic boundary only</h2>
