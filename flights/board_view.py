@@ -82,11 +82,11 @@ def _boundary_text(row):
 
 def _comparison_key(row):
     # Never sort either vector: payment order and boundary order carry meaning.
-    payments = [[item.get(key) for key in ('ticket', 'payment', 'currency', 'program')]
+    payments = [[item.get(key) for key in ('payment', 'currency', 'program')]
                 for item in row.get('payments', [])]
-    return json.dumps([list(_boundaries(row).items()), row.get('cabins', []),
+    return json.dumps([sorted(_boundaries(row).items()), row.get('cabins', []), row.get('overnight', []),
                        row.get('ticket_shape'), _payment_basis(row), payments,
-                       row.get('currency', '')], separators=(',', ':'))
+                       row.get('rest_currencies', []), row.get('currency', '')], separators=(',', ':'))
 
 
 def _comparison_text(row):
@@ -95,7 +95,8 @@ def _comparison_text(row):
                            for item in row.get('payments', []))
     return (_boundary_text(row) + ' · ' + ' / '.join(row.get('cabins', [])) +
             ' · ' + str(row.get('ticket_shape', 'unknown')) + ' · ' + _payment_basis(row).capitalize() +
-            (' · ' + payments if payments else ''))
+            (' · ' + payments if payments else '') +
+            (' · stay ' + ' / '.join(row['rest_currencies']) if row.get('rest_currencies') else ''))
 
 
 def _native_prices(row):

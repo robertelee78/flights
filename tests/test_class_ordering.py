@@ -168,6 +168,18 @@ class ClassOrderingTests(unittest.TestCase):
         self.assertEqual(set(labels(horizon, "comfort")), {item["id"] for item in rows})
         self.assertIn("locked-first", horizon["seating_risk"])
 
+    def test_verified_fit_leads_over_locked_maps_in_other_payment_classes(self):
+        rows = [row('verified-pairs',total_minor=150000),
+                award('locked-award',fit='layout-capable',adult_access='unknown'),
+                row('locked-first',currency='EUR',total_minor=1,fit='layout-capable',adult_access='unknown',
+                    cabins=['international_first']*2, payments=[dict(payment='cash',ticket='e',currency='EUR')],
+                    cash_totals=[dict(unit='EUR',total=1,complete=True,known_subtotal=1,tickets=['e'])])]
+        for horizon in order(rows,NOW).values():
+            self.assertEqual(labels(horizon,'family_comfort'),['verified-pairs'])
+            self.assertEqual(horizon['picks'][0]['id'],'verified-pairs')
+            self.assertEqual(len(labels(horizon,'comfort')),3)
+        self.assertFalse(labels(order(rows[1:],NOW)['current'],'family_comfort'))
+
     def test_family_stress_precedes_premium_speed_and_cash(self):
         cases = [("fit", dict(fit="layout-capable")),
                  ("access", dict(adult_access="unknown")),

@@ -76,7 +76,9 @@ def _publish(store,request,scope,now):
     quotes._require(rows, 'No current designs. Refresh stale plans and restage the affected options.')
     horizons = class_ordering.order(rows,now)
     priority = {p['id']:i for i,p in enumerate(horizons['current']['picks'])}
-    rows.sort(key=lambda row:(priority.get(row['id'],len(priority)),row['id']))
+    historical = {p['id']:i for i,p in enumerate(horizons['as_observed']['picks'])}
+    rows.sort(key=lambda row:(priority.get(row['id'],len(priority)),
+                              historical.get(row['id'],len(historical)),row['id']))
     unresolved = sum(r['state'] != 'eligible' for r in rows)
     coverage = dict(total=len(rows)+missing,closed=len(rows)-unresolved,missing=missing,
                     unresolved=unresolved,conditional=sum(r['state']=='conditional' for r in rows),

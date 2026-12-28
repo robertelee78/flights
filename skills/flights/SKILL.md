@@ -2,7 +2,7 @@
 name: flights
 description: Use for flight planning, public schedule and fare searches, comparing supplied fares, resuming local research, checking a connection or diagnosing installed flight capabilities.
 metadata:
-  version: 0.2.0-dev.20
+  version: 0.2.0-dev.21
 ---
 # Flights
 

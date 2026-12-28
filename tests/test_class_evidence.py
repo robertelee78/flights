@@ -332,6 +332,22 @@ class ClassEvidenceTests(unittest.TestCase):
             if mixed:
                 self.assertEqual(row['boundaries']['outbound'], ['same_day_independent', 'overnight_independent'])
 
+    def test_overnight_in_second_currency_is_comparable_only_in_native_units(self):
+        from flights.class_ordering import order
+        args = overnight_case()
+        check = args[5]['boundaries'][0]['check']
+        check['currency'] = 'EUR'
+        room = check['options'][0]
+        for charge in (room['hotel'],room['to_hotel']['quote'],room['to_airport']['quote']):
+            charge['currency'] = 'EUR'
+        row = class_evidence.normalize(*args)
+        self.assertEqual(row['rest_currencies'], ['EUR'])
+        self.assertIsNone(row['total_minor'])
+        self.assertEqual({v['unit'] for v in row['cash_totals']},{'USD','EUR'})
+        for horizon in order([row],NOW).values():
+            self.assertEqual(horizon['frontier'],[row['id']])
+            self.assertFalse(horizon['excluded'])
+
     def test_overnight_entry_denial_and_missing_room_prices_are_not_safe(self):
         args = overnight_case()
         args[5]['boundaries'][0]['check']['entry_allowed'] = False

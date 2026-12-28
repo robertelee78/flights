@@ -23,7 +23,7 @@ def _freeze(value):
 
 def _payment(row):
     # Deliberately omit opaque ticket IDs, but never sort ticket positions.
-    return (row["payment_basis"], tuple(
+    return (row["payment_basis"], tuple(row.get("rest_currencies", ())), tuple(
         (item["payment"], item.get("currency") or "", item.get("program") or "")
         for item in row["payments"]))
 
@@ -65,7 +65,7 @@ def _costs(row):
     result = []
     for kind, entries, expected in (
             ("cash", row["cash_totals"],
-             {item["currency"] for item in payments if item.get("currency")}),
+             {item["currency"] for item in payments if item.get("currency")} | set(row.get("rest_currencies", ()))),
             ("points", row["points_totals"],
              {item["program"] for item in payments if item["payment"] == "award"})):
         units = set()
@@ -267,9 +267,13 @@ def _horizon(rows, now, name, flexible):
         if label not in item["labels"]:
             item["labels"].append(label)
 
-    families = _groups([row for row in frontier if row["family"]], _family_scope)
-    for key in sorted(families, key=repr):
-        pick(min(families[key], key=_family), "family_comfort")
+    # Keep every payment class's own picks, but never lead with a family
+    # arrangement that has not been verified. No cross-currency price key.
+    families = _groups((row for row in frontier if row["family"] and _safe(row)), _family_scope)
+    leads = [min(group, key=_family) for group in families.values()]
+    for lead in sorted(leads, key=lambda r: (_stress(r), _cabin(r), _known(r["product"]),
+                                             _known(r["elapsed_minutes"]), r["id"])):
+        pick(lead, "family_comfort")
     classes = _groups(frontier)
     for key in sorted(classes, key=repr):
         group = classes[key]

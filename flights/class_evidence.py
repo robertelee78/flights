@@ -129,7 +129,7 @@ def _packets(evidence, raw_intent, request, price, now):
 def _access(leg, detail, request):
     """Evaluate the chosen graph relationships, never letters or an asserted score."""
     fit = leg.get('seating', {})
-    if not detail or not fit.get('proposals'):
+    if not detail or leg.get('fit') != 'fit-verified' or not fit.get('proposals'):
         return 'unknown'
     graph = detail[1]['seat_graph']
     if not graph:
@@ -212,7 +212,7 @@ def _normalize(directions, party, design, price, raw_intent, evidence, now):
                cash_totals=awards._totals(tickets, 'currency', 'total_minor'),
                points_totals=awards._totals([ticket for ticket in tickets if ticket.get('payment') == 'award'], 'program', 'points'),
                family=len(party) > 1, adult_access='unknown', bag_steps=0, rest_minutes=0,
-               recovery='unknown', comfort_reasons=[], seat_summary=[],
+               recovery='unknown', comfort_reasons=[], seat_summary=[], rest_currencies=[],
                overnight=[], cabins=[], stops=[], product=0, fit='fit-verified', processes=0,
                buffer_minutes=None, elapsed_minutes=None, preferred_region=False, fallback=[],
                primary_closed=[False] * len(names), path=[], segments=[], tickets=deepcopy(tickets), transfers=[])
@@ -363,6 +363,7 @@ def _normalize(directions, party, design, price, raw_intent, evidence, now):
                 if row['compare_until'] <= now:
                     gaps.add('overnight-evidence-expired')
                 amount, unit = selected['ground_and_hotel_minor'], selected['currency']
+                row['rest_currencies'].append(unit)
                 native = next((total for total in row['cash_totals'] if total['unit'] == unit), None)
                 if native is None:
                     native = dict(unit=unit, total=0, complete=True, known_subtotal=0, tickets=[])

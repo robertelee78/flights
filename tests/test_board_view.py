@@ -84,6 +84,20 @@ def comfort_snapshot(base=None):
     return value
 
 
+class ComparisonFilter(unittest.TestCase):
+    def test_same_shape_shares_filter_despite_distinct_ticket_ids(self):
+        value = comfort_snapshot()
+        first = value['rows'][0]
+        second = deepcopy(first)
+        second['id'] = 'another-route'
+        second['payments'][0]['ticket'] = 'another-ticket'
+        value['rows'] = [first, second]
+        groups = [attrs['data-comparison-class'] for tag, attrs in Document(board_view.render(value)).elements
+                  if tag == 'article' and 'data-offer-id' in attrs]
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(groups[0], groups[1])
+
+
 class Document(HTMLParser):
     """Observe the document as HTML, not just as escaped source substrings."""
 

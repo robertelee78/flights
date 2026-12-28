@@ -16,7 +16,7 @@ class SnapshotError(ValueError):
 
 _CLASS_FIELDS = (
     'design_id', 'plan_id', 'boundaries', 'payment_basis', 'payments', 'cash_totals', 'points_totals',
-    'family', 'adult_access', 'bag_steps', 'rest_minutes', 'recovery', 'comfort_reasons', 'seat_summary',
+    'family', 'adult_access', 'bag_steps', 'rest_minutes', 'rest_currencies', 'recovery', 'comfort_reasons', 'seat_summary',
 )
 _ROW_FIELDS = frozenset((
     'id', 'revision', 'state', 'reasons', 'observed_at', 'current_until',

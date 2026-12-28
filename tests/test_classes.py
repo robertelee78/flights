@@ -80,6 +80,11 @@ class FamilyComparison(unittest.TestCase):
         self.assertNotIn('child1',html)
         selection = dict(snapshot_id=result['snapshot_id'],offer_id=first['id'],offer_revision=first['revision'])
         self.assertEqual(self.call('choose',selection)['authority'],'none')
+        self.now += 901
+        aged = self.publish()
+        self.assertEqual(aged['rows'][0]['id'],selected['offer_id'])
+        self.assertIn('family_comfort',aged['rows'][0]['labels']['as_observed'])
+        selection['snapshot_id'] = aged['snapshot_id']
         self.call('network',dict(action='extend',network_id=self.handle,zones={'BOS':'America/New_York'}))
         with self.assertRaises(engine.Invalid):
             self.call('choose',selection)
