@@ -175,15 +175,22 @@ def _record(root, receipt):
     try:
         record = json.loads(content)
         canonical = _root(record['install_root'])
-        expected = _configuration(canonical)
-        expected['enrollment_id'] = receipt['enrollment_id']
-        if record != expected or receipt != _receipt(expected):
-            raise manager.Refusal('Scheduler registration differs from its enrolled configuration.')
+        # Ownership must survive interpreter and XDG changes. The immutable
+        # receipt binds the original plist, not today's launch environment.
+        if (receipt != _receipt(record) or record['install_root'] != str(canonical)
+                or record['uid'] != os.getuid() or record['home'] != str(Path.home())
+                or record['agent'] != str(Path.home() / 'Library/LaunchAgents' / (LABEL + '.plist'))):
+            raise manager.Refusal('Scheduler registration differs from its enrolled ownership.')
     except (ValueError, KeyError, TypeError) as exc:
         raise manager.Refusal('Invalid scheduler registration.') from exc
     if _read(Path(record['agent'])) != _plist(record):
         raise manager.Refusal('Scheduler LaunchAgent changed; refusing replacement or removal.')
     return record
+
+
+def _environment_changed(record):
+    desired = _configuration(Path(record['install_root']))
+    return any(record[key] != value for key, value in desired.items())
 
 
 def preview(root, previous):
@@ -202,7 +209,8 @@ def preview(root, previous):
         loaded = _job(agent)
     return {'component': 'scheduler', 'paths': [str(root / RECORD), str(agent)],
             'command': [str(root / 'bin/flights'), 'tick'], 'interval_seconds': INTERVAL,
-            'loaded': loaded, 'scope': 'Opt-in hourly local clock, including login; no wake guarantee. '
+            'loaded': loaded, 'repair_environment': previous is not None and _environment_changed(record),
+            'scope': 'Opt-in hourly local clock, including login; no wake guarantee. '
             'No watch, source access, account access or notification is authorized by scheduler setup.'}
 
 
@@ -234,11 +242,11 @@ def _unload(agent):
 def setup(root, previous):
     root = _root(root)
     plan = preview(root, previous)
-    if previous is not None and plan['loaded']:
+    if previous is not None and plan['loaded'] and not plan['repair_environment']:
         return previous
-    record = _record(root, previous) if previous is not None else _configuration(root)
-    if previous is None:
-        record['enrollment_id'] = uuid.uuid4().hex
+    old = _record(root, previous) if previous is not None else None
+    record = _configuration(root)
+    record['enrollment_id'] = old['enrollment_id'] if old else uuid.uuid4().hex
     agent = Path(record['agent'])
     created = []
     bootstrap_attempted = False
@@ -251,6 +259,11 @@ def setup(root, previous):
             for path, content in ((agent, _plist(record)), (root / RECORD, _encoded(record))):
                 _create(path, content)
                 created.append((path, content))
+        elif plan['repair_environment']:
+            _unload(agent)
+            _record(root, previous)
+            manager.atomic(agent, _plist(record))
+            manager.atomic(root / RECORD, _encoded(record))
         if _job(agent):
             raise manager.Refusal('Scheduler job appeared during setup; refusing enrollment.')
         bootstrap_attempted = True
@@ -263,6 +276,15 @@ def setup(root, previous):
         # retain evidence if the OS refuses rollback, rather than orphan a job.
         if bootstrap_attempted:
             _unload(agent)
+        if plan['repair_environment']:
+            # A failing bootstrap must not strand an unowned new registration.
+            for path, current, original in ((agent, _plist(record), _plist(old)),
+                                            (root / RECORD, _encoded(record), _encoded(old))):
+                if _read(path) == current:
+                    manager.atomic(path, original)
+            if plan['loaded'] and not _job(agent):
+                _record(root, previous)
+                _run(['/bin/launchctl', 'bootstrap', 'gui/' + str(os.getuid()), str(agent)])
         for path, content in reversed(created):
             if _read(path) != content:
                 raise manager.Refusal('Scheduler rollback found changed owned files; retained for inspection.')
@@ -276,6 +298,8 @@ def check(root, receipt):
         record = _record(root, receipt)
         if record['install_root'] != str(root):
             raise manager.Refusal('Scheduler is not pinned to this installed root.')
+        if _environment_changed(record):
+            raise manager.Refusal('Scheduler launch environment changed; review repair.')
         if not _job(Path(record['agent'])):
             raise manager.Refusal('Scheduler is not loaded in this graphical login session.')
         ok, cause = True, 'Owned hourly clock loaded; watches and source permissions remain separately opt-in.'
@@ -322,6 +346,8 @@ def update(staged_root, previous):
     if stage == installed:
         raise manager.Refusal('Scheduler update requires a separate staged checkout.')
     _record(installed, previous)
+    if _environment_changed(record):
+        raise manager.Refusal('Repair scheduler enrollment before updating.')
     _read(stage / 'bin/flights', private=False)
     if not os.access(stage / 'bin/flights', os.X_OK):
         raise manager.Refusal('Staged bin/flights must be executable.')
@@ -342,7 +368,11 @@ def is_locked():
         result = _run(['/usr/sbin/ioreg', '-a', '-n', 'Root', '-d', '1'])
         if result.returncode:
             return True
-        root = plistlib.loads(result.stdout)[0]
+        root = plistlib.loads(result.stdout)
+        if isinstance(root, list):
+            if len(root) != 1:
+                return True
+            root = root[0]
         active = [session for session in root['IOConsoleUsers']
                   if session.get('kCGSSessionUserIDKey') == os.getuid()
                   and session.get('kCGSSessionOnConsoleKey') is True]

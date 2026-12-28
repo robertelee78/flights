@@ -82,6 +82,27 @@ class CapabilityTests(unittest.TestCase):
         self.assertEqual(self.matrix.report(self.scope)['actions']['search']['state'],'regressed')
         self.assertFalse(self.request('status')['attached'])
 
+    def test_background_consent_bound_to_exact_evidence_and_switch_generation(self):
+        from flights.watches import _context
+        observed = _context()
+        scope = replace(observed, restrictions='background-permitted')
+        with patch('flights.private.dialog',return_value={}) as approve:
+            for unsupported in (observed,scope):
+                with self.assertRaises(Refusal):
+                    self.matrix.background(unsupported,True)
+            approve.assert_not_called()
+            self.matrix.observe(scope,'read','observed','postcondition_verified',generation=0)
+            self.assertEqual(self.matrix.report(scope)['background'],'disabled')
+            self.assertTrue(self.matrix.background(scope,True))
+            self.assertEqual(self.matrix.report(scope)['background'],'enabled')
+            self.assertEqual(self.matrix.report(replace(scope,page='other'))['background'],'disabled')
+            self.matrix.set_enabled(scope.site,False)
+            self.matrix.set_enabled(scope.site,True)
+            self.assertEqual(self.matrix.report(scope)['background'],'disabled')
+            self.assertTrue(self.matrix.background(scope,True))
+            self.matrix.observe(scope,'read','blocked','postcondition_failed',generation=2)
+            self.assertEqual(self.matrix.report(scope)['background'],'disabled')
+
     def test_changed_page_revokes_before_action(self):
         grant = self.activate()
         with patch('flights.broker.fixture_context',return_value=replace(self.scope,page='next')):

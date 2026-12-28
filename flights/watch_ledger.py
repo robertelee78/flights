@@ -286,10 +286,10 @@ class WatchLedger:
                     source = json.loads(row[0])
                     if not self._eligible(db, current_id, revision, source, now):
                         continue
+                    if not force and row[1] > now:
+                        continue
                     if locked:
                         self._gap(db, spec, source_id, min(row[1], now), "machine_locked", now)
-                        continue
-                    if not force and row[1] > now:
                         continue
                     cadence = self._cadence(spec, source, now)
                     if row[1] + cadence <= now:

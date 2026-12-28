@@ -163,6 +163,21 @@ class Scheduler(unittest.TestCase):
             scheduler.remove(self.root, receipt)
         self.assertTrue(self.agent.exists())
 
+    def test_runtime_drift_can_be_repaired_or_removed_without_adopting_foreign_jobs(self):
+        receipt = scheduler.setup(self.root,None)
+        with patch.dict(os.environ, {'XDG_DATA_HOME':str(self.home/'other')}):
+            self.assertFalse(scheduler.check(self.root,receipt)[0]['ok'])
+            self.assertTrue(scheduler.preview(self.root,receipt)['repair_environment'])
+            repaired = scheduler.setup(self.root,receipt)
+            self.assertTrue(scheduler.check(self.root,repaired)[0]['ok'])
+            self.assertEqual(receipt['enrollment_id'],repaired['enrollment_id'])
+            self.assertIn('XDG_DATA_HOME='+str(self.home/'other'),plistlib.loads(self.agent.read_bytes())['ProgramArguments'])
+        with patch.object(scheduler.sys,'version_info',(3,10)):
+            self.assertFalse(scheduler.check(self.root,repaired)[0]['ok'])
+            scheduler.remove(self.root,repaired)
+        self.assertIsNone(self.os.loaded)
+        self.assertFalse(self.agent.exists())
+
     def test_foreign_files_and_loaded_label_are_not_adopted(self):
         self.agent.parent.mkdir(parents=True, mode=0o700)
         self.agent.write_bytes(scheduler._plist(scheduler._configuration(self.root)))
@@ -370,6 +385,10 @@ class Scheduler(unittest.TestCase):
     def test_root_console_lock_supports_missing_session_lock_and_conflicts_fail_closed(self):
         session = dict(self.os.session)
         del session['CGSSessionScreenIsLocked']
+        self.os.lock_output = plistlib.dumps({'IOConsoleUsers': [session], 'IOConsoleLocked': False})
+        self.assertFalse(scheduler.is_locked())
+        self.os.lock_output = plistlib.dumps({'IOConsoleUsers': [session], 'IOConsoleLocked': True})
+        self.assertTrue(scheduler.is_locked())
         self.os.lock_output = plistlib.dumps([{'IOConsoleUsers': [session], 'IOConsoleLocked': False}])
         self.assertFalse(scheduler.is_locked())
         self.os.lock_output = plistlib.dumps([{'IOConsoleUsers': [self.os.session], 'IOConsoleLocked': True}])

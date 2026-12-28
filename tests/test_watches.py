@@ -67,6 +67,22 @@ class Watches(unittest.TestCase):
         self.assertFalse(WatchLedger(self.store).status()['watches'])
         self.launch.assert_not_called()
 
+    def test_operator_status_keeps_a_gap_after_same_tick_recovery(self):
+        spec = watches._spec(self.store,dict(payload=dict(self.enroll,expires_at=self.now+86400*8),
+                                            run_id='trip',revision=1),self.installation,None)
+        spec['sources'] = [dict(spec['sources'][0],access='public')]
+        ledger = WatchLedger(self.store)
+        ledger.enroll(spec)
+        def refresh(*_):
+            return dict(state='observed',reason='timetable',observation={})
+        ledger.tick(refresh,lambda _:True,False)
+        self.now += 4*86400
+        ledger.tick(refresh,lambda _:True,False)
+        report = self.invoke(dict(action='status',watch_id=spec['watch_id']))
+        self.assertEqual(report['access'][0]['last_gap']['reason'],'missed_check')
+        self.assertEqual([e['state'] for e in report['recent_events']],['active','recovered'])
+        self.assertEqual(report['recent_events'][-1]['delivery'],'delivered')
+
     def test_uninstall_reinstall_never_revives_old_grants(self):
         ref = self.invoke(self.enroll)['watch_id']
         self.installation = 'new-installation'

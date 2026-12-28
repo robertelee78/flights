@@ -97,6 +97,15 @@ class WatchLedgerTests(unittest.TestCase):
         self.assertEqual(sources[0]["next_at"], self.now + 6 * 3600)
         self.assertEqual(sources[1]["next_at"], self.now + DAY)
 
+    def test_locked_idle_hour_does_not_manufacture_a_gap(self):
+        self.ledger.enroll(self.spec())
+        self.tick()
+        self.now += 3600
+        self.ledger.tick(self.read,self.notify,True)
+        self.assertEqual(self.status()['events'],[])
+        self.assertIsNone(self.status()['sources'][0]['gap_since'])
+        self.assertEqual(len(self.reads),1)
+
     def test_locked_tick_marks_gap_without_read_or_notification_then_recovers(self):
         self.ledger.enroll(self.spec())
         self.ledger.tick(self.read, self.notify, True)

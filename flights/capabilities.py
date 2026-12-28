@@ -83,6 +83,7 @@ class Matrix:
                 db.execute('CREATE TABLE IF NOT EXISTS switches(site TEXT PRIMARY KEY, enabled INTEGER NOT NULL, generation INTEGER NOT NULL)')
                 db.execute('CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, site TEXT, context TEXT, action TEXT, state TEXT, observed TEXT, reason TEXT)')
                 db.execute('CREATE INDEX IF NOT EXISTS latest ON history(context, action, id)')
+                db.execute('CREATE TABLE IF NOT EXISTS background_grants(context TEXT PRIMARY KEY, site TEXT, generation INTEGER, evidence INTEGER)')
             yield db
             if write:
                 db.commit()
@@ -108,6 +109,7 @@ class Matrix:
             current, generation = self._switch(db,site)
             if enabled != current:
                 db.execute('INSERT OR REPLACE INTO switches VALUES (?,?,?)',(site,enabled,generation+1))
+                db.execute('DELETE FROM background_grants WHERE site=?',(site,))
 
     @staticmethod
     def _latest(db, scope, action):
@@ -134,6 +136,32 @@ class Matrix:
             db.execute('INSERT INTO history(site,context,action,state,observed,reason) VALUES(?,?,?,?,?,?)',
                        (scope.site,scope.key,action,state,now,reason))
 
+    def background(self, scope, enabled):
+        if scope.flow != 'background' or scope.site == SITE or type(enabled) is not bool:
+            raise manager.Refusal('Expected an exact public background read scope.')
+        report = self.report(scope)
+        if enabled:
+            if not report['enabled'] or report['actions']['read']['state'] != 'observed' or scope.restrictions != 'background-permitted':
+                raise manager.Refusal('This source has no current permitted background qualification.')
+            stamp = datetime.fromisoformat(report['actions']['read']['observed_at'])
+            if not 0 <= (datetime.now(timezone.utc) - stamp).total_seconds() < 30*86400:
+                raise manager.Refusal('Background qualification is stale.')
+            if private.dialog('Enable public background checks?', scope.site + ' · ' + scope.page +
+                              '\nOnly for separately enrolled watches. No account access.') is None:
+                return report['background']=='enabled'
+        elif private.dialog('Disable background checks?',scope.site+' · '+scope.page) is None:
+            return report['background']=='enabled'
+        with self._open(write=True) as db:
+            if not enabled:
+                db.execute('DELETE FROM background_grants WHERE context=?',(scope.key,))
+                return False
+            if (self._switch(db,scope.site) != (True,report['generation'])
+                    or self._latest(db,scope,'read')[0] != 'observed'):
+                raise manager.Refusal('Source changed during approval.')
+            db.execute("INSERT OR REPLACE INTO background_grants SELECT ?,?,?,max(id) FROM history WHERE context=? AND action='read'",
+                       (scope.key,scope.site,report['generation'],scope.key))
+        return True
+
     def report(self, scope):
         with self._open() as db:
             enabled, generation = self._switch(db,scope.site)
@@ -142,11 +170,21 @@ class Matrix:
                 state, observed, reason = self._latest(db,scope,action)
                 actions[action] = dict(state=state,observed_at=observed,reason=reason,
                                        supported=enabled and state=='observed' and scope.flow=='attended')
+            background = False
+            if (db and enabled and scope.flow == 'background' and scope.restrictions == 'background-permitted'
+                    and actions['read']['state'] == 'observed'
+                    and db.execute("SELECT 1 FROM sqlite_master WHERE name='background_grants' AND type='table'").fetchone()):
+                stamp = datetime.fromisoformat(actions['read']['observed_at'])
+                age = (datetime.now(timezone.utc) - stamp).total_seconds()
+                background = 0 <= age < 30*86400 and bool(db.execute(
+                    "SELECT 1 FROM background_grants WHERE context=? AND generation=? AND evidence="
+                    "(SELECT max(id) FROM history WHERE context=? AND action='read')",
+                    (scope.key,generation,scope.key)).fetchone())
             prior = db.execute('SELECT count(*) FROM history WHERE site=? AND context<>?',
                                (scope.site,scope.key)).fetchone()[0] if db else 0
         return dict(schema='flights/capabilities-v1', scope=asdict(scope), enabled=enabled,
                     generation=generation, actions=actions, superseded_observations=prior,
-                    live={name:'unsupported' for name in LIVE}, background='disabled',
+                    live={name:'unsupported' for name in LIVE}, background='enabled' if background else 'disabled',
                     authority='fresh native confirmation required',
                     continuation='Use manual airline review for all live travel.')
 

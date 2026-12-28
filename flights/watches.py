@@ -31,7 +31,7 @@ def _context():
 def _qualified(matrix, context, now):
     report = matrix.report(context)
     read = report['actions']['read']
-    if not report['enabled'] or context.restrictions != 'background-permitted' or read['state'] != 'observed':
+    if report['background'] != 'enabled' or read['state'] != 'observed':
         return False
     observed = datetime.fromisoformat(read['observed_at']).timestamp()
     return 0 <= now-observed < 86400*30
@@ -144,12 +144,17 @@ def _consent(spec):
 def _view(status):
     if status['state']=='deleted':
         return status
+    delivery = {event['event_id']:event['state'] for event in status['outbox']}
+    recent = [dict(kind=event['kind'], state=event['state'], created_at=event['created_at'],
+                   detail=event['detail'], delivery=delivery.get(event['event_id'],'local'))
+              for event in status['events'][-20:]]
     return dict(watch_id=status['watch_id'],revision=status['revision'],state=status['state'],
                 expires_at=status['spec']['expires_at'],events=status['spec']['events'],
                 access=[dict(site=item['source']['site'],action=item['source']['action'],access=item['source']['access'],
                              next_at=item['next_at'] if item['source']['access']=='public' else None,
-                             reason=item['reason'],last_success=item['last_success'],gap_since=item['gap_since'])
-                        for item in status['sources']],event_count=status['event_count'],
+                             reason=item['reason'],last_success=item['last_success'],gap_since=item['gap_since'],
+                             last_gap=item['last_gap'])
+                        for item in status['sources']],event_count=status['event_count'],recent_events=recent,
                 delivery_failures=sum(item['state']=='failed' for item in status['outbox']))
 
 
@@ -173,6 +178,13 @@ def run(store, request, current, installation, paths=None):
     data = request['payload']
     ledger = WatchLedger(store)
     action = data.get('action')
+    if request['operation']=='watch' and action=='background':
+        _require(data.keys()=={'action','site','kind','enabled'} and data['site']=='flyteam'
+                 and data['kind']=='schedule' and type(data['enabled']) is bool)
+        _require(paths and current(),'browser-or-session-unavailable')
+        matrix = capabilities.Matrix(paths['data'])
+        active = matrix.background(_context(),data['enabled'])
+        return dict(site=data['site'],kind=data['kind'],background='enabled' if active else 'disabled')
     if request['operation']=='stop':
         _require(data.keys()=={'target_kind','target_id'} and data['target_kind']=='watch')
         action, watch_id = 'pause', data['target_id']
