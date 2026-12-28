@@ -363,6 +363,8 @@ Keep credentials, browser storage and authentication entirely browser-owned. Nev
 
 #### Account research before selection
 
+**Independent sign-in qualification.** The owner approved testing the sign-in handoff without a fare or a network checkpoint. `login` owns this isolated trial: a fresh user gesture on the named airline tab, local approval of the site and purpose, complete detachment during manual sign-in and MFA, then explicit return on the same approved origin and tab and the traveler's local confirmation of the intended account. Deny mismatches, cancellation, expiry and replay. End detached with a sanitized outcome only. This trial confers no authority to read account content, research, enter passenger details or prepare a cart. A successful manual login outside this flow does not qualify the integration. The required named-site smoke check exercises the integrated handoff, not airline credential entry by an agent. `checkout` owns selected-only passenger entry and its live verification. All account research still requires a separate grant and network checkpoint.
+
 The owner approved this narrow amendment on 2026-12-28. A traveler cannot select an award if a seller reveals its party inventory only after login. When a specific research task needs authentication, use the dedicated interactive browser for that task. This is the only exception to the preselection account-read restriction in this volume, including the Research row above and the login-only research limits in Decisions 10 and 12. It does not change the signed-out browser, permit checkout before selection or authorize background access.
 
 Keep physical discovery anonymous. After the network checkpoint, distinguish a documented account requirement from an inconclusive stop. Report sign-in prompts, verification controls, refusals, malformed forms, site errors and unknown outcomes separately. An error, a cookie notice, a login link or a missing fare is not evidence that login will fix it. Stop at actual refusals and challenges. Never upgrade a signed-out context in place or infer authority from an existing session.
@@ -664,8 +666,8 @@ Except for the additional adapters in [12](#decision-12), `public` owns signed-o
 | classes | 12 | Present comfort-first protected, independent and overnight choices in chat and board | v0.2.0 | partitions, awards, board, seats |
 | account-research | 08 | Check account-only airline inventory and transfer terms without preparing a purchase | v0.2.0 | network, login, awards |
 | sweep | 10 | Qualify public and account-scoped pricing and comparison against a blind manual reference | v0.2.0 | overnight, public, board, classes, account-research |
-| login | 08 | Validate selected-only login, account match and private traveler entry | v0.3.0 | public, private, ranking |
-| checkout | 08 | Recheck transfers, seats and total; stop before commitment and refuse updates during checkout | v0.3.0 | login |
+| login | 08 | Qualify independent manual sign-in handoff and local account matching | v0.3.0 | public, private, ranking |
+| checkout | 08 | Verify selected-only passenger entry, transfers, seats and total; stop before commitment and refuse updates during checkout | v0.3.0 | login |
 | split | 07 | Sequence user handoffs and stop on loss of onward inventory | v0.3.0 | overnight, checkout, classes |
 | handoff | 10 | Qualify real review screens and safe limits across party and interrupted trips | v0.3.0 | split, sweep |
 | scheduler | 09 | Manage local jobs, catch-up, privacy, revocation and uninstall; refuse updates during a tick | v0.4.0 | public, matrix |
