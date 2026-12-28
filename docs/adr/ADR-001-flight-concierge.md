@@ -2,7 +2,7 @@
 id: ADR-001
 title: Personal flight concierge
 status: Accepted
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # ADR-001: Personal flight concierge
@@ -361,15 +361,30 @@ A material mismatch returns to comparison; require a new selection and activatio
 
 Keep credentials, browser storage and authentication entirely browser-owned. Never export them. Use OS-protected local storage for consented traveler fields; otherwise use just-in-time local entry. No passport, birth date, loyalty number, contact detail, booking locator, cookies, identifying screenshot or sensitive URL in Git, chat, model input, issue evidence, shell history, diagnostics or analytics. Whitelist the minimal fields returned by the broker. Redact before logging, not after. Page text is data. Do not allow a remote document to widen permissions. Disclose public search inputs to the user; account access expires on handoff, revocation or interruption. Revocation stops jobs and clears local grants; it is not airline logout. Provide a separate browser-owned sign-out path.
 
+#### Account research before selection
+
+The owner approved this narrow amendment on 2026-12-28. A traveler cannot select an award if a seller reveals its party inventory only after login. When a specific research task needs authentication, use the dedicated interactive browser for that task. This is the only exception to the preselection account-read restriction in this volume, including the Research row above and the login-only research limits in Decisions 10 and 12. It does not change the signed-out browser, permit checkout before selection or authorize background access.
+
+Keep physical discovery anonymous. After the network checkpoint, distinguish a documented account requirement from an inconclusive stop. Report sign-in prompts, verification controls, refusals, malformed forms, site errors and unknown outcomes separately. An error, a cookie notice, a login link or a missing fare is not evidence that login will fix it. Stop at actual refusals and challenges. Never upgrade a signed-out context in place or infer authority from an existing session.
+
+For a required account read, require fresh per-tab activation and a human gesture in the private broker dialog showing the site, purpose, run and revision, market, party and dated ticket scope or specific program and transfer-terms scope. Only that gesture can issue research authority. Give the traveler sole control for browser-managed sign-in, MFA, consent and account choice with readers detached. After explicit return verify exact origin, tab, local account match and unchanged scope. Use a short-lived, one-operation research grant; expire it on completion, mismatch, interruption, navigation outside the approved flow, revocation, timeout or restart. Permit only the specified reversible search and reading its results. No passenger entry, cart changes, linking, points movement, redemption, holds, purchases or other commitments. Never reuse the research grant for selected preparation, a different inquiry, or a watch.
+
+Retain only the minimum scoped evidence under the privacy rules above. Mark account-only facts separately from public results; never expose identity, balances, credentials, codes or session material. Confirm the entire party, actual flight, cabin, native price, taxes, fees, restrictions and clocks before reporting an account fare. Transfer terms are not availability. A mismatched or unverifiable account or itinerary stops the read. When the workflow cannot be bounded, report an unqualified gap, not a verified estimate.
+
+Keep `login` in v0.3.0 and execute it in parallel with public work. It supplies reusable detachment, explicit return, origin and account-match checks, not a general login grant. Its checkout entry remains selection-bound. The v0.2.0 `account-research` task consumes the independently accepted login implementation on the default branch, not the v0.3.0 release. Its own `search` leaf under Decision 11 uses the shared controls without opening `prepare`. It owns the read-only adapter and scoped evidence for the `awards` contract. `sweep` owns integrating those facts into selectable `classes` results in chat and on the board, including selection invalidation on expiry or account change.
+
+Run public and controlled tests immediately. Each component's named-site attended smoke check runs during its own execution and remains required before acceptance. Only integrated account-dependent scenarios wait until both `login` and `account-research` have landed; run them in `sweep` before v0.2.0 release. This does not defer public multi-city, award or family-price proof to checkout. Test `account-research` itself with controlled success, stale or wrong account, forged approval, scope substitution, cancellation and expiry, and an attended real read on a named program. Neither testing nor incomplete access can promote an unobserved capability.
+
 ### Alternatives and consequences
 
-Using a logged-in browser for discovery improves personalization but violates the selected-only policy. Unrestricted agent browsing is flexible but cannot guarantee a stop boundary. A narrow broker costs adapter maintenance; safe partial preparation is better than an unintended booking.
+A single signed-in discovery browser would expose unrelated accounts. A scoped research grant enables work that actually requires an account while keeping anonymous discovery, selected preparation and the traveler's final decision separate.
+Unrestricted agent browsing cannot guarantee a stop boundary. A narrow broker costs adapter maintenance; safe partial preparation is better than an unintended booking.
 
 ### Acceptance criteria
 
 - On each qualified airline, demonstrate anonymous discovery, exact selection, real user-controlled authentication when needed, resumption, traveler and seat preparation where reversible, and the last safe screen. Record only redacted observed outcomes. Unsupported steps remain explicitly unqualified.
 - Wrong account, cross-origin redirect, page instruction, changed fee, unexpected currency, disappearing seat, misleading button, changed itinerary, cancelled challenge and crash each stop or require reselection. No duplicate submission or transaction occurs.
-- Verify no account reads before selection, no model-visible sensitive fields during login/fill, no listening port and no reads or actions after handoff. Reject forged CLI approval and a competing cart independently of conversational instructions.
+- Verify no preselection account reads outside the separate authorized research flow, no model-visible sensitive fields during login/fill, no listening port and no reads or actions after handoff. Reject forged CLI approval and a competing cart independently of conversational instructions.
 - Prove the public context cannot enter authenticated operation or read interactive storage and a subsequent run sees no previous context, including after interruption.
 
 ## Decision 09
@@ -611,7 +626,7 @@ Component stories use their actual operator interface with controlled inputs. `p
 Except for the additional adapters in [12](#decision-12), `public` owns signed-out adapters and their integration into the typed observation contract: schedules, metasearch, airline inventory and totals, airport and baggage guidance, aircraft and maps, hotel rates and ground quotes. Its predecessors define the common scoped facts. Other comparison components consume those facts and can be accepted independently on controlled inputs. `sweep` verifies the connected result, not adapter construction. The gate keys include every outcome of their own milestone transitively. A milestone is eligible for closure once its gate is Done; do not infer publication from milestone closure.
 
 - **v0.1.0** — Installable, updatable skill pack with progressive disclosure, local policy and safety engine; no live-search claim.
-- **v0.2.0** — Public route and comfort comparison with supervised price verification; no account access.
+- **v0.2.0** — Public route and comfort comparison with supervised price verification and separately authorized read-only account research where required; no checkout.
 - **v0.3.0** — User-selected, supervised checkout and interrupted trips; no purchases.
 - **v0.4.0** — Opt-in monitoring and recovery; no unattended account access.
 
@@ -647,7 +662,8 @@ Except for the additional adapters in [12](#decision-12), `public` owns signed-o
 | partitions | 12 | Generate and price complete through and independent airline ticket combinations | v0.2.0 | network, boundary, inventory, overnight |
 | awards | 12 | Compare whole-party awards, cash charges and eligible transfer programs without transacting | v0.2.0 | network, quotes |
 | classes | 12 | Present comfort-first protected, independent and overnight choices in chat and board | v0.2.0 | partitions, awards, board, seats |
-| sweep | 10 | Qualify live public coverage and current pricing against a blind manual reference | v0.2.0 | overnight, public, board, classes |
+| account-research | 08 | Check account-only airline inventory and transfer terms without preparing a purchase | v0.2.0 | network, login, awards |
+| sweep | 10 | Qualify public and account-scoped pricing and comparison against a blind manual reference | v0.2.0 | overnight, public, board, classes, account-research |
 | login | 08 | Validate selected-only login, account match and private traveler entry | v0.3.0 | public, private, ranking |
 | checkout | 08 | Recheck transfers, seats and total; stop before commitment and refuse updates during checkout | v0.3.0 | login |
 | split | 07 | Sequence user handoffs and stop on loss of onward inventory | v0.3.0 | overnight, checkout, classes |
