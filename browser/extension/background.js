@@ -133,7 +133,7 @@ chrome.action.onClicked.addListener(async tab => {
     const reply = await request(operation, trial, 'flights-signin/v1');
     if (generation !== trialEpoch) return;
     if (reply.reason === 'manual_sign_in') {
-      feedback(tab.id, 'Sign in yourself, then click Flights again to confirm.', 'Back');
+      feedback(tab.id, 'Keep your sign-in or sign in if needed, then click Flights again.', 'Back');
       return;
     }
     trial = null;

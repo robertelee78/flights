@@ -47,7 +47,7 @@ class SignIn:
         try:
             if message['operation'] == 'start':
                 self._report('start_confirmation_requested')
-                if self.approve('Test manual sign-in?', site + '\nSign in yourself. No page reading, account data, fare selection or checkout. Return on this tab within five minutes.') is None:
+                if self.approve('Check airline access?', site + '\nKeep your existing sign-in. Only sign in if the airline asks. No page reading, fare selection or checkout. Return on this tab within five minutes.') is None:
                     return self.detach('cancelled')
                 if self.matrix.switch(site) != (True,generation):
                     return self.detach('site_changed')
@@ -56,7 +56,7 @@ class SignIn:
             if message['operation'] != 'return' or not pending or pending[0] != scope or self.clock() >= pending[1]:
                 return self.detach('fresh_trial_required')
             self._report('return_confirmation_requested')
-            if self.approve('Confirm your account locally', site + '\nI signed in manually and verified this is the intended account. If unsure, cancel. Nothing will read this account or act on it.') is None:
+            if self.approve('Confirm your account locally', site + '\nI verified this is my intended signed-in account. If unsure, cancel. Nothing will read this account or act on it.') is None:
                 return self.detach('account_unconfirmed')
             if self.clock() >= pending[1] or self.matrix.switch(site) != (True,generation):
                 return self.detach('expired_or_revoked')

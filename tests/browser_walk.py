@@ -80,7 +80,7 @@ for down in [true, false] {
     key.postToPid(pid)
 }
 ''')
-                for expected in ('Sign in yourself', 'Account confirmed by traveler'):
+                for expected in ('Keep your sign-in', 'Account confirmed by traveler'):
                     subprocess.run(['/usr/bin/xcrun','swift',str(shortcut),str(pid)], check=True, timeout=30)
                     expect(control.locator('#signin-state')).to_contain_text(expected,timeout=10000)
                 assert json.loads((data/'signin-status.json').read_text())['phase']=='account_confirmed_by_traveler'
@@ -170,6 +170,20 @@ for down in [true, false] {
                 assert 'UNTRUSTED PAGE' not in control.locator('#result').inner_text()
             finally:
                 context.close()
+            # Exercise persistence across process restarts with a harmless
+            # synthetic preference, never a real login or exported browser data.
+            for visit_number in (1, 2):
+                with playwright.chromium.launch_persistent_context(str(profile),
+                        executable_path=str(chromium), headless=False, env=environment) as reopened:
+                    def preference(route):
+                        remembered = 'display=compact' in route.request.header_value('cookie') if route.request.header_value('cookie') else False
+                        route.fulfill(content_type='text/html', headers={'Set-Cookie':'display=compact; Max-Age=600; Secure; SameSite=Strict'},
+                                      body='<h1>'+('Compact' if remembered else 'Default')+'</h1>')
+                    reopened.route('https://controlled.invalid/**', preference)
+                    page = reopened.new_page()
+                    page.goto('https://controlled.invalid/preference')
+                    expect(page.get_by_role('heading')).to_have_text('Default' if visit_number==1 else 'Compact')
+            evidence['cases'].append('dedicated_profile_retains_synthetic_preference_after_restart')
         for scenario in ['normal','normal','authentication','challenge','account','cancel']:
             result = public_fixture({'chromium': str(chromium)}, scenario=scenario)
             expected = 'ok' if scenario == 'normal' else 'cancelled' if scenario == 'cancel' else 'blocked'
