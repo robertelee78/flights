@@ -128,7 +128,7 @@ def _award(directions, party, ticket, entry, market, now, edges, programs):
     for charge in quotes._list(entry['cash_charges']):
         quotes._fields(charge, ('id', 'kind', 'currency', 'amount_minor'))
         ref = quotes._token(charge['id'])
-        quotes._require(charge['kind'] in coverage, 'Unknown award cash charge kind.')
+        quotes._require(isinstance(charge['kind'], str) and charge['kind'] in coverage, 'Unknown award cash charge kind.')
         currency = quotes._currency(charge['currency'])
         amount = charge['amount_minor']
         if amount is not None:
@@ -213,7 +213,7 @@ def _funding(data, points, edges, now):
     quotes._require(type(data['eligible']) is bool or data['eligible'] is None, 'Expected eligibility or unknown.')
     if data['eligible'] is not True:
         reasons.append('ineligible' if data['eligible'] is False else 'unknown_eligibility')
-    if data['promotion'] is None:
+    if data['promotion'] in (None, 'unknown', 'conflicting'):
         reasons.append('unknown_promotion')
     else:
         quotes._token(data['promotion'])

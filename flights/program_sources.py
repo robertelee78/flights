@@ -131,13 +131,13 @@ def _roster(web, site, observed_at):
         member, text = found
         token = member['token']
         if token in members:
-            gaps.add('duplicate_member_' + token)
+            gaps.add('duplicate_' + token)
             for edge_id in member_edges.pop(token, ()):
                 edges.pop(edge_id)
             continue
         members[token] = member
         if _RESTRICTED.search(text):
-            gaps.add('restricted_member_' + token)
+            gaps.add('restricted_' + token)
             continue
         kinds = []
         if site == 'amex':
@@ -151,9 +151,9 @@ def _roster(web, site, observed_at):
                 kinds.append('earning')
             destination = member['airline']
         if not kinds:
-            gaps.add('relationship_unverified_' + token)
+            gaps.add('unverified_' + token)
         elif destination is None:
-            gaps.add('identity_unverified_' + token)
+            gaps.add('identity_gap_' + token)
         else:
             for kind in kinds:
                 edge_id = site[0] + '_' + kind + '_' + token

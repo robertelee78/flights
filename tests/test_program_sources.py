@@ -65,7 +65,7 @@ class ProgramSourcesTests(unittest.TestCase):
             {'token': 'example_air', 'airline': 'XX', 'program': None}])
         self.assertFalse(roster['coverage'][0]['complete'])
         self.assertEqual(roster['coverage'][0]['members'], [])
-        self.assertIn('relationship_unverified_example_air', roster['gaps'])
+        self.assertIn('unverified_example_air', roster['gaps'])
         self.assertEqual(roster['inventory'], 'unverified')
         self.assertFalse(roster['transfer_authority'])
         web.act.assert_not_called()
@@ -91,7 +91,7 @@ class ProgramSourcesTests(unittest.TestCase):
 
     def test_directory_projection_is_consumable_but_cannot_authorize_redemption(self):
         from flights import awards
-        web, _, _ = fixture(cards=[card(text='Synthetic Spend Virgin Points')])
+        web, _, _ = fixture(cards=[card(text='Synthetic Spend Virgin Points'),card('a'*64, 'ZZ')])
         result = sources.search(web, query())['results'][0]
         roster = {key:result[key] for key in ('market','edges','coverage','gaps')}
         report, edges = awards._roster(roster, 'US', result['coverage'][0]['observed_at'])
@@ -106,9 +106,9 @@ class ProgramSourcesTests(unittest.TestCase):
         web, _, _ = fixture(cards=members)
         roster = sources.search(web, query())['results'][0]
         self.assertEqual(roster['edges'], [])
-        self.assertIn('restricted_member_example_air', roster['gaps'])
-        self.assertIn('identity_unverified_sample_air', roster['gaps'])
-        self.assertIn('identity_unverified_delta_air_lines', roster['gaps'])
+        self.assertIn('restricted_example_air', roster['gaps'])
+        self.assertIn('identity_gap_sample_air', roster['gaps'])
+        self.assertIn('identity_gap_delta_air_lines', roster['gaps'])
 
     def test_bank_transfer_is_program_directed_and_never_a_hotel_or_redemption_edge(self):
         members = [card(site='amex', heading='Example Rewards', code=None,
@@ -141,7 +141,7 @@ class ProgramSourcesTests(unittest.TestCase):
         web, _, _ = fixture(cards=[card(foreign=True), card(query='?unexpected=1'), card(), card()])
         roster = sources.search(web, query())['results'][0]
         self.assertEqual(len(roster['listed_members']), 1)
-        self.assertIn('duplicate_member_example_air', roster['gaps'])
+        self.assertIn('duplicate_example_air', roster['gaps'])
         self.assertFalse(roster['coverage'][0]['complete'])
         self.assertNotIn('untrusted.invalid', repr(roster))
         web, _, _ = fixture(cards=[card(text='Synthetic Spend Virgin Points'),

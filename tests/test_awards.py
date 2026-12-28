@@ -98,6 +98,12 @@ class AwardTests(unittest.TestCase):
     def run_awards(self, now=NOW):
         return evaluate(self.directions, self.party, self.design, self.payload, now)
 
+    def test_malformed_charge_kind_is_a_quote_refusal(self):
+        for value in (['tax'], {'tax':True}):
+            self.payload['offers'][0]['cash_charges'][0]['kind'] = value
+            with self.assertRaisesRegex(QuoteError,'Unknown award cash charge kind'):
+                self.run_awards()
+
     def test_mixed_award_longhaul_cash_regional_keeps_cash_categories_and_units(self):
         original = deepcopy((self.directions, self.party, self.design, self.payload))
         result = self.run_awards()
@@ -288,7 +294,8 @@ class AwardTests(unittest.TestCase):
         for key, value, reason in [('ratio', None, 'unknown_ratio'),
                 ('increment', None, 'unknown_increment'), ('minimum', None, 'unknown_minimum'),
                 ('eligible', None, 'unknown_eligibility'), ('eligible', False, 'ineligible'),
-                ('promotion', None, 'unknown_promotion'), ('terms', 'other_terms', 'incompatible_terms'),
+                ('promotion', None, 'unknown_promotion'), ('promotion', 'unknown', 'unknown_promotion'),
+                ('promotion', 'conflicting', 'unknown_promotion'), ('terms', 'other_terms', 'incompatible_terms'),
                 ('valid_until', NOW, 'stale'), ('valid_until', None, 'unknown_validity'),
                 ('status', 'changed', 'changed_terms')]:
             with self.subTest(key=key, value=value):
