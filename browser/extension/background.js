@@ -2,6 +2,8 @@
 const FIXTURE = chrome.runtime.getURL('fixture.html');
 const CONTROL = chrome.runtime.getURL('control.html');
 const SCHEMA = 'flights-browser/v1';
+let trial = null;
+let trialEpoch = 0;
 let native = null;
 let nativeWait = null;
 let chain = Promise.resolve();
@@ -22,6 +24,8 @@ function connect() {
   native.onDisconnect.addListener(() => {
     const missing = chrome.runtime.lastError && chrome.runtime.lastError.message.includes('not found');
     native = null;
+    trial = null;
+    trialEpoch++;
     if (nativeWait) {
       nativeWait.reject(new Error(missing ? 'native_host_missing' : 'native_disconnected'));
       nativeWait = null;
@@ -29,7 +33,7 @@ function connect() {
     detach();
   });
 }
-function request(operation, fields = {}) {
+function request(operation, fields = {}, schema = SCHEMA) {
   const run = async () => {
     connect();
     return new Promise((resolve, reject) => {
@@ -42,7 +46,7 @@ function request(operation, fields = {}) {
       }, 120000); // Native local dialog can wait for its human.
       nativeWait = {resolve: value => {clearTimeout(timer); resolve(value);},
         reject: error => {clearTimeout(timer); reject(error);}};
-      native.postMessage({schema: SCHEMA, operation, ...fields});
+      native.postMessage({schema, operation, ...fields});
     });
   };
   const result = chain.then(run, run);
@@ -97,7 +101,40 @@ chrome.runtime.onConnect.addListener(port => {
   });
 });
 
+function cancelTrial() {
+  const prior = trial;
+  trial = null;
+  trialEpoch++;
+  if (prior) request('cancel', prior, 'flights-signin/v1').catch(() => {});
+}
+async function signIn(operation) {
+  if (!['start', 'return'].includes(operation)) {
+    cancelTrial();
+    return {status: 'detached', reason: 'cancelled'};
+  }
+  const [tab] = await chrome.tabs.query({active:true, lastFocusedWindow:true});
+  const origin = tab?.url && new URL(tab.url).origin;
+  if (!['https://www.delta.com', 'https://www.virginatlantic.com'].includes(origin) ||
+      tab.pendingUrl || tab.status !== 'complete' ||
+      (operation === 'return' && (trial?.tab !== tab.id || trial.origin !== origin))) {
+    cancelTrial();
+    return {status:'blocked', reason:'approved_airline_tab_required'};
+  }
+  detach();
+  const epochAtStart = ++trialEpoch;
+  trial = {tab:tab.id, origin};
+  const reply = await request(operation, trial, 'flights-signin/v1');
+  if (epochAtStart !== trialEpoch) return {status:'blocked', reason:'interrupted'};
+  if (reply.reason !== 'manual_sign_in') trial = null;
+  return {status:reply.status, reason:reply.reason};
+}
+
 async function control(operation) {
+  if (operation === 'open-delta' || operation === 'open-virgin') {
+    const url = operation === 'open-delta' ? 'https://www.delta.com/' : 'https://www.virginatlantic.com/';
+    await chrome.tabs.create({url});
+    return {status:'detached', reason:'navigation_requested'};
+  }
   if (operation === 'open') {
     if (fixture) throw new Error('one_fixture_only');
     await chrome.tabs.create({url: FIXTURE});
@@ -158,7 +195,10 @@ async function control(operation) {
 }
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.url !== CONTROL || !message || Object.keys(message).join(',') !== 'operation') return false;
-  control(message.operation).then(result => respond(result), error => {
+  if (typeof message.operation !== 'string') return false;
+  const pendingResult = !sender.tab && message.operation.startsWith('signin-')
+    ? signIn(message.operation.slice(7)) : control(message.operation);
+  pendingResult.then(result => respond(result), error => {
     detach(); request('interrupt').catch(() => {});
     const reason = ['native_host_missing', 'native_disconnected', 'no_fixture', 'page_timeout',
       'page_denied'].includes(error.message) ? error.message : 'connection_or_page_unavailable';
@@ -173,9 +213,11 @@ chrome.tabs.onUpdated.addListener((tab, change) => {
   }
 });
 chrome.tabs.onRemoved.addListener(tab => {
+  if (trial?.tab === tab) cancelTrial();
   if (tab === fixtureTab) {detach(); request('interrupt').catch(() => {});}
 });
 chrome.tabs.onActivated.addListener(async info => {
+  if (trial && trial.tab !== info.tabId) cancelTrial();
   if (!grant || info.tabId === fixtureTab) return;
   try {
     const tab = await chrome.tabs.get(info.tabId);

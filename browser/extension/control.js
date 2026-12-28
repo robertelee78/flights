@@ -1,5 +1,9 @@
 'use strict';
 let busy = false;
+chrome.tabs.getCurrent().then(tab => {
+  document.getElementById('exercise').hidden = !tab;
+  document.getElementById('signin').hidden = Boolean(tab);
+});
 for (const button of document.querySelectorAll('button[data-operation]')) {
   button.addEventListener('click', async event => {
     if (!event.isTrusted) return;

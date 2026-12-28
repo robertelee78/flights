@@ -17,6 +17,7 @@ A session MUST open the destination in the second column for the observed situat
 | Installation health or stale targets need investigation | [Doctor](doctor/GUIDE.md) |
 | The operator wants to enroll a component | [Setup](setup/GUIDE.md) |
 | The operator wants to verify reversible browser preparation | [Controlled browser](browser/GUIDE.md) |
+| The traveler wants to test manual sign-in without choosing a fare | [Manual sign-in](signin/GUIDE.md) |
 | A site changes or must be turned off | [Capability status](capabilities/GUIDE.md) |
 | Removal is requested | [Remove](remove/GUIDE.md) |
 

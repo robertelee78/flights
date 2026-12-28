@@ -2,11 +2,11 @@
 name: flights
 description: Use for flight planning, public schedule and fare searches, comparing supplied fares, resuming local research, checking a connection or diagnosing installed flight capabilities.
 metadata:
-  version: 0.2.0-dev.25
+  version: 0.2.0-dev.26
 ---
 # Flights
 
-This skill organizes flight decisions and compares evidence. The traveler owns constraints and commitments. The local engine owns research state; the original seller owns inventory and ticket terms. An attended public read is not checkout. Local watch scheduling needs separate enrollment and qualified sources. This revision has no airline login or booking.
+This skill organizes flight decisions and compares evidence. The traveler owns constraints and commitments. The local engine owns research state; the original seller owns inventory and ticket terms. An attended public read is not checkout. Local watch scheduling needs separate enrollment and qualified sources. The manual sign-in trial does not grant access to account contents or booking.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY in this tree are interpreted as described in RFC 2119.
 
@@ -34,6 +34,7 @@ A session MUST open the destination named in the second column for the situation
 | The operator explicitly requests a local integration | [Setup](access/setup/GUIDE.md) |
 | The traveler asks what works, what changed, or wants to disable an adapter | [Capabilities](access/capabilities/GUIDE.md) |
 | The operator wants to try the controlled browser or verify the handoff boundary | [Controlled browser](access/browser/GUIDE.md) |
+| The traveler wants to check manual airline sign-in without choosing a fare | [Manual sign-in](access/signin/GUIDE.md) |
 | The operator wants to remove the installation | [Remove](access/remove/GUIDE.md) |
 | The traveler wants to get from A to B, discover or resume routes, or compare possible hubs before pricing | [Build the dated network](search/network/GUIDE.md) |
 | A public schedule, airport roster or operator list needs reading | [Discover operators and schedules](search/rosters/GUIDE.md) |

@@ -1,4 +1,4 @@
-"""Synthetic-only, native-message browser authority. No airline adapter is qualified.
+"""Native-message browser authority. No airline adapter is qualified.
 
 The capability gate may consume ``capabilities()`` and sanitized ``records``.
 Nothing in the model-facing engine can mint or import a browser grant.
@@ -293,6 +293,8 @@ def native_host(data_dir, *, input_stream=None, output_stream=None, approve=dial
     source = input_stream if input_stream is not None else sys.stdin.buffer
     target = output_stream if output_stream is not None else sys.stdout.buffer
     broker = Broker(data_dir, approve=approve)
+    from flights.signin import SCHEMA, SignIn
+    trial = SignIn(data_dir, approve)
     try:
         while True:
             header = source.read(4)
@@ -309,9 +311,15 @@ def native_host(data_dir, *, input_stream=None, output_stream=None, approve=dial
             try:
                 request = json.loads(raw, object_pairs_hook=_unique,
                                      parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
-                response = broker.handle(request)
+                if isinstance(request,dict) and request.get('schema') == SCHEMA:
+                    broker.detach('manual_trial')
+                    response = trial.handle(request)
+                else:
+                    trial.detach('interrupted')
+                    response = broker.handle(request)
             except (ValueError, UnicodeError, RecursionError):
                 broker.detach('malformed_message')
+                trial.detach('interrupted')
                 response = {'schema': PROTOCOL, 'status': 'blocked', 'reason': 'malformed_message'}
             encoded = json.dumps(response, allow_nan=False, separators=(',', ':')).encode('utf-8')
             target.write(struct.pack('=I', len(encoded)) + encoded)

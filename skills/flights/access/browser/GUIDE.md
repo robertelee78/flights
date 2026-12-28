@@ -9,7 +9,7 @@ A session working this leaf MUST also follow the [access domain rules](../GUIDE.
 ## Steps
 
 1. The operator MAY run `flights setup browser` on a supported Apple silicon Mac and confirm the preview to download and verify the pinned browser and its local dependencies. The session MUST NOT enroll it implicitly. The operator SHOULD run `flights doctor --json` after setup.
-2. The operator MAY launch `flights browser` with no arguments. This is a dedicated test profile, not the user's everyday browser. The session MUST explain that only the built-in synthetic journey is available. There is no airline access, credential collection or purchase support.
+2. The operator MAY launch `flights browser` with no arguments. This is a dedicated test profile, not the user's everyday browser. The initial page is a synthetic exercise. The separate [manual sign-in trial](../signin/GUIDE.md) cannot read airline pages, collect credentials or make purchases.
 3. The operator MAY open the controlled fixture, activate the workflow locally and inspect the shown itinerary, party, seller and cost. The operator MUST cancel if these do not match. Only reversible actions are available. The session MUST NOT authorize itself, accept site terms, make a hold, enter payment or place an order.
 4. At user control or review handoff, the session MUST stop all page interaction. Only the operator MAY explicitly return control. After a crash or abandonment the operator MAY use the local abandonment control to clear the test workflow lock. A session MUST NOT infer a purchase or clear an uncertain checkout.
 
