@@ -7,6 +7,20 @@ struct NativeTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         var time: TimeInterval = 1000
         let file = directory.appendingPathComponent("pending.json")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let bridge = Bridge(directory: directory, build: "active")
+        let id = UUID()
+        let probe = ["action": "bridge-check", "id": id.uuidString]
+        precondition(bridge.acknowledge(probe) == "denied")
+        try bridge.begin(id)
+        precondition(bridge.pendingChecks() == [id.uuidString])
+        precondition(Bridge(directory: directory, build: "old").pendingChecks().isEmpty)
+        precondition(Bridge(directory: directory, build: "old").acknowledge(probe) == "denied")
+        precondition(bridge.acknowledge(probe) == "answered")
+        precondition(bridge.pendingChecks().isEmpty)
+        precondition(bridge.acknowledge(probe) == "denied")
+        bridge.clear(id)
+        precondition(!FileManager.default.fileExists(atPath: bridge.file(id, "answered").path))
         let store = BindingStore(file: file, now: { time })
         let otherProcess = BindingStore(file: file, now: { time })
         let delta = "https://www.delta.com"

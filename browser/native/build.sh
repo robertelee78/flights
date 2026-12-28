@@ -53,6 +53,19 @@ cat > "$project/Flights/Resources/Base.lproj/Main.html" <<EOF
 </body></html>
 EOF
 signing=(CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=)
-if [[ -n $team ]]; then signing=(CODE_SIGN_STYLE=Automatic "DEVELOPMENT_TEAM=$team"); fi
+if [[ -n $team ]]; then
+    group="$team.com.flights.concierge"
+    entitlements="$project/Flights.entitlements"
+    plutil -create xml1 "$entitlements"
+    plutil -insert 'com\.apple\.security\.application-groups' -json "[\"$group\"]" "$entitlements"
+    for target in 'Flights' 'Flights Extension'; do
+        plutil -insert FlightsAppGroup -string "$group" "$project/$target/Info.plist"
+        plutil -insert FlightsBuild -string "$revision:$tree_hash" "$project/$target/Info.plist"
+    done
+    signing=(CODE_SIGN_STYLE=Automatic "DEVELOPMENT_TEAM=$team" "CODE_SIGN_ENTITLEMENTS=$entitlements")
+fi
+for target in "Flights/AppDelegate.swift" "Flights Extension/SafariWebExtensionHandler.swift"; do
+    cat "$native_dir/Bridge.swift" >> "$project/$target"
+done
 xcodebuild -project "$project/Flights.xcodeproj" -scheme Flights -configuration Release -derivedDataPath "$output/DerivedData" "MARKETING_VERSION=$marketing" "CURRENT_PROJECT_VERSION=$iteration" "INFOPLIST_KEY_FlightsVersion=$version" "INFOPLIST_KEY_FlightsRevision=$revision" "INFOPLIST_KEY_FlightsWorkingTreeSHA256=$tree_hash" "${signing[@]}" build
 printf 'Built: %s\n' "$output/DerivedData/Build/Products/Release/Flights.app"

@@ -1,5 +1,6 @@
 import Foundation
 import SafariServices
+import OSLog
 import Darwin
 import CoreFoundation
 
@@ -87,9 +88,27 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
 
     func beginRequest(with context: NSExtensionContext) {
         let request = context.inputItems.first as? NSExtensionItem
-        let status = Self.store.handle(request?.userInfo?[SFExtensionMessageKey])
+        let input = request?.userInfo?[SFExtensionMessageKey] as? [String: Any]
+        let status: String
+        let log = Logger(subsystem: "com.flights.concierge", category: "transport")
+        if let input, input["action"] as? String == "bridge-check" {
+            status = Bridge.current()?.acknowledge(input) ?? "denied"
+            log.notice("Reply: \(status, privacy: .public)")
+        } else if input?["action"] as? String == "bridge-ready" {
+            status = "ready"
+            log.notice("Native port ready")
+        } else if input?["action"] as? String == "bridge-invalid" {
+            status = "denied"
+            log.error("Unrecognized dispatch envelope")
+        } else {
+            status = Self.store.handle(input)
+        }
         let response = NSExtensionItem()
-        response.userInfo = [SFExtensionMessageKey: ["status": status]]
+        var reply: [String: Any] = ["status": status]
+        if status == "ready" {
+            reply["checks"] = Bridge.current()?.pendingChecks() ?? []
+        }
+        response.userInfo = [SFExtensionMessageKey: reply]
         context.completeRequest(returningItems: [response], completionHandler: nil)
     }
 }

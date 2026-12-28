@@ -1,14 +1,15 @@
 {
-  "manifest_version": 3,
+  "manifest_version": 2,
   "name": "Flights sign-in handoff",
-  "version": "0.2.0.26",
+  "version": "0.2.0.28",
   "description": "Locally approve a single airline sign-in handoff.",
   "permissions": ["activeTab", "nativeMessaging", "storage"],
-  "action": {
+  "background": {"scripts": ["background.js"], "persistent": true},
+  "browser_action": {
     "default_title": "Flights sign-in handoff",
     "default_popup": "popup.html",
     "default_icon": "icon.svg"
   },
   "icons": {"128": "icon.svg"},
-  "content_security_policy": {"extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'; frame-src 'none'"}
+  "content_security_policy": "script-src 'self'; object-src 'none'; connect-src 'none'; frame-src 'none'"
 }
