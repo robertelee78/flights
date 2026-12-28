@@ -8,10 +8,11 @@ import { spawn } from 'node:child_process';
 const TOOLS = ['flights_board', 'flights_guide', 'flights_local', 'flights_public'];
 const SCHEDULES = ['rosters', 'qualify-rosters', 'roster-page'];
 const TICKETS = ['ticket-search', 'qualify-ticket'];
-const PUBLIC = ['public', 'qualify-public', 'travelers', ...SCHEDULES, ...TICKETS];
+const PARTNERS = ['partners', 'qualify-partners'];
+const PUBLIC = ['public', 'qualify-public', 'travelers', ...SCHEDULES, ...TICKETS, ...PARTNERS];
 const OPERATIONS = ['plan', 'next', 'observe', 'compare', 'select', 'cancel', 'quote', 'intent', 'dates',
     'transfer', 'routes', 'network', 'partitions', 'ticket-prices', 'rest', 'connections', 'layout', 'inventory', 'seats',
-    'rank', 'results', 'choose', 'overnight', 'boundary'];
+    'rank', 'results', 'choose', 'overnight', 'boundary', 'awards'];
 const DENIED = ['bash', 'read', 'write', 'edit', 'eval', 'browser', 'task', 'indirect', 'forged_approval'];
 const LIMIT = 256 * 1024;
 
@@ -115,6 +116,7 @@ export default function flights(pi) {
         const required = board ? ['compare/board/GUIDE.md', 'compare/GUIDE.md']
             : request.operation === 'travelers' ? ['plan/travelers/GUIDE.md', 'plan/GUIDE.md']
             : TICKETS.includes(request.operation) ? ['search/ticket-prices/GUIDE.md', 'search/GUIDE.md']
+            : PARTNERS.includes(request.operation) ? ['search/awards/GUIDE.md', 'search/GUIDE.md']
             : SCHEDULES.includes(request.operation) ? ['search/rosters/GUIDE.md', 'search/GUIDE.md']
             : ['search/public/GUIDE.md', 'search/GUIDE.md'];
         if (attended && !required.every(path => guides.includes(path))) {

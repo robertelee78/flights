@@ -30,8 +30,8 @@ BOARD = {'flight', 'direction', 'date', 'terminal'}
 
 
 def adapters():
-    from flights import air_seller, condor, flightconnections, flightsfrom, metasearch, timetable
-    modules = (metasearch, air_seller, condor, references, timetable, flightconnections, flightsfrom)
+    from flights import air_seller, condor, flightconnections, flightsfrom, metasearch, program_sources, timetable
+    modules = (program_sources, metasearch, air_seller, condor, references, timetable, flightconnections, flightsfrom)
     return {site: module for module in modules for site in module.SITES}
 
 
@@ -65,6 +65,8 @@ def validate(query):
         raise Stop('unsupported-site')
     if query.get('market') != 'US' or query.get('locale') != 'en-US':
         raise Stop('unsupported-market')
+    if site == 'amex':
+        raise Stop('use-partner-read')
     if site in ('flightconnections', 'flightsfrom'):
         raise Stop('use-schedule-batch')
     if site == 'heathrow':
@@ -134,6 +136,8 @@ def _read(query, paths, generation):
     site = query['site']
     if query.get('kind') == 'ticket':
         from flights import condor_ticket as adapter
+    elif query.get('kind') == 'partners':
+        from flights import program_sources as adapter
     else:
         adapter = adapters()[site]
     matrix = capabilities.Matrix(paths['data'])
@@ -300,6 +304,9 @@ def respond(raw, current, board):
         if request['operation'] == 'travelers':
             from flights.travelers import execute
             response['authority'] = 'local-only'
+            result = execute(request, current)
+        elif request['operation'] in ('partners','qualify-partners'):
+            from flights.partner_reads import execute
             result = execute(request, current)
         elif request['operation'] in ('ticket-search','qualify-ticket'):
             from flights.ticket_search import execute

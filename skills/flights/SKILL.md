@@ -2,7 +2,7 @@
 name: flights
 description: Use for flight planning, public schedule and fare searches, comparing supplied fares, resuming local research, checking a connection or diagnosing installed flight capabilities.
 metadata:
-  version: 0.2.0-dev.17
+  version: 0.2.0-dev.18
 ---
 # Flights
 
@@ -43,6 +43,7 @@ A session MUST open the destination named in the second column for the situation
 | The traveler wants to compare stops involving a hotel | [Overnight ticket options](compare/overnight/GUIDE.md) |
 | The traveler needs through and separate ticket combinations for selected routes | [Design ticket partitions](search/partitions/GUIDE.md) |
 | A selected ticket design needs real airline prices or an all-party cash total | [Check ticket prices](search/ticket-prices/GUIDE.md) |
+| The traveler wants cash, points or a mix, partner evidence or transfer terms | [Compare awards and cash](search/awards/GUIDE.md) |
 | Children are traveling or a saved traveler needs checking or updating | [Private traveler details](plan/travelers/GUIDE.md) |
 | The traveler needs to make a same-day connection on separate tickets | [Check a self-transfer](search/boundary/GUIDE.md) |
 | Dated routes need independent terminal, bag and ticket evidence | [Bind connection facts](search/connections/GUIDE.md) |

@@ -20,6 +20,7 @@ A session MUST open the file in the second column for the observed situation.
 | The same-day onward flight is on another ticket | [Check a self-transfer](boundary/GUIDE.md) |
 | Selected routes could be sold as through or separate tickets | [Design ticket partitions](partitions/GUIDE.md) |
 | The traveler wants to price a selected ticket design | [Check ticket prices](ticket-prices/GUIDE.md) |
+| Award seats, transfer terms or a mixed cash and points journey need checking | [Compare awards and cash](awards/GUIDE.md) |
 | Dated routes need terminal, bag and protection evidence | [Bind connection facts](connections/GUIDE.md) |
 | Aircraft, cabin or dated seat maps disagree | [Resolve layout](layout/GUIDE.md) |
 | The traveler needs sale alternatives or a missing-supplier recheck | [Inventory and gaps](inventory/GUIDE.md) |

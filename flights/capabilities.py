@@ -163,14 +163,16 @@ def _command(argv):
     parser.add_argument('action',nargs='?', choices=('status','disable','enable'),default='status')
     parser.add_argument('--json',action='store_true')
     parser.add_argument('--site', default=SITE)
-    parser.add_argument('--kind', choices=('departures','arrivals','carriers','schedule','one_way','return'))
+    parser.add_argument('--kind', choices=('departures','arrivals','carriers','schedule','one_way','return','partners'))
     args = parser.parse_args(argv)
     from flights import browser_setup
     from flights.public_search import adapters, scope
     if not _known(args.site):
         raise manager.Refusal('Unknown site. Use flights capabilities status --json for the roster.')
     from flights.rosters import SITES, scope as roster_scope
-    if args.kind in ('one_way','return') and args.site == 'condor':
+    if args.kind == 'partners' and args.site in ('amex','delta','virgin-atlantic'):
+        from flights.partner_reads import scope as kind_scope
+    elif args.kind in ('one_way','return') and args.site == 'condor':
         from flights.ticket_search import scope as kind_scope
     elif args.kind and args.kind not in SITES.get(args.site, ()):
         raise manager.Refusal('Unsupported site and read operation.')
