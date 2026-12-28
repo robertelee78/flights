@@ -63,6 +63,7 @@ def _assets(root):
     files = [root / 'browser/lock.json', root / 'native/browser-host']
     files += sorted((root / 'browser/extension').rglob('*'))
     files += sorted((root / 'flights').glob('*.py'))
+    files += sorted((root / 'native').glob('*.swift'))
     result = {}
     for path in files:
         if path.is_symlink() or path.resolve() != path:
@@ -134,6 +135,7 @@ def _plan(root, previous):
             'extension_id': extension_id, 'extension_version': extension_version,
             'playwright': lock['playwright'], 'chromium': lock['chromium']['version'],
             'install_root': install_root, 'state_home': state_home,
+            'private_root': str(Path.home() / 'Library/Application Support/flights'),
             'scope': 'Dedicated browser HOME and profile only; no personal Chrome settings. '
                      'Downloads pinned public assets; no airline access. Browser profile and private data survive removal.'}
 
@@ -418,7 +420,7 @@ def check(root, receipt):
         if any(record[key] != expected[key] for key in ('identity', 'paths', 'extension_id', 'extension_version')):
             raise manager.Refusal('Browser, extension, Python or broker revision drifted.')
         _qualify(record['paths'], _lock(root))
-        cause, ok = 'Pinned browser verified. Public reads require confirmation; checkout is synthetic only.', True
+        cause, ok = 'Pinned browser verified. Public reads require confirmation. No live checkout is qualified.', True
     except (manager.Refusal, OSError, ValueError, KeyError, TypeError) as exc:
         cause, ok = str(exc), False
     return [{'capability': 'browser', 'ok': ok, 'cause': cause, 'remedy': '' if ok else REMEDY, 'optional': False}]

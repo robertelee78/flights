@@ -24,4 +24,7 @@ try:
 except (manager.Refusal, OSError, ValueError, KeyError, TypeError):
     raise SystemExit(2)
 
-raise SystemExit(broker.main(['native-host', '--data-dir', data, *origin]))
+if origin != [broker.EXTENSION_ORIGIN]:
+    raise SystemExit(2)
+from flights.selection import PendingChoice
+raise SystemExit(broker.native_host(data, selection=PendingChoice(record['private_root'])))

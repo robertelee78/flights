@@ -1,7 +1,17 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Flights controlled broker</title><link rel="stylesheet" href="panel.css"></head>
-<body><h1>Flights — synthetic boundary only</h1>
-<p>No airline access. Native local confirmation is required. Human control detaches all reads. A checkout remains locked until locally abandoned, including after a crash.</p>
+<body><h1>Flights</h1>
+<section id="selected" hidden>
+<h2>Selected airline · attended trial</h2>
+<p>For the current Delta or Virgin Atlantic tab only. You handle sign-in and verify the exact account and itinerary. This extension does not read the page, enter credentials or buy anything.</p>
+<button data-operation="selected-start">Start selected sign-in</button>
+<button data-operation="selected-return">I’m back · confirm locally</button>
+<button data-operation="selected-cancel">Stop selected access</button>
+<button data-operation="selected-abandon">Report abandonment locally</button>
+</section>
+<section id="exercise">
+<h2>Controlled exercise only</h2>
+<p>Native local confirmation is required. Human control detaches all reads. A checkout remains locked until locally abandoned, including after a crash.</p>
 <button data-operation="open">Open controlled fixture</button>
 <button data-operation="activate">Activate / explicitly return</button>
 <button data-operation="search">Search</button>
@@ -18,5 +28,6 @@
 <button data-operation="Continue">Attempt Continue</button>
 <button data-operation="hold">Attempt hold</button>
 <button data-operation="purchase">Attempt purchase</button></fieldset>
+</section>
 <output id="result" aria-live="polite">Ready — detached</output>
 <script src="control.js"></script></body></html>

@@ -29,7 +29,7 @@ function connect() {
     detach();
   });
 }
-function request(operation, fields = {}) {
+function request(operation, fields = {}, schema = SCHEMA) {
   const run = async () => {
     connect();
     return new Promise((resolve, reject) => {
@@ -42,7 +42,7 @@ function request(operation, fields = {}) {
       }, 120000); // Native local dialog can wait for its human.
       nativeWait = {resolve: value => {clearTimeout(timer); resolve(value);},
         reject: error => {clearTimeout(timer); reject(error);}};
-      native.postMessage({schema: SCHEMA, operation, ...fields});
+      native.postMessage({schema, operation, ...fields});
     });
   };
   const result = chain.then(run, run);
@@ -96,6 +96,46 @@ chrome.runtime.onConnect.addListener(port => {
     }
   });
 });
+
+const selectedSchema = 'flights-selected/v1';
+const airlines = new Set(['https://www.delta.com', 'https://www.virginatlantic.com']);
+let selectedTab = null;
+let selectedEpoch = 0;
+function stopSelected() {
+  selectedEpoch += 1;
+  if (selectedTab) request('interrupt', selectedTab, selectedSchema).catch(() => {});
+  selectedTab = null;
+}
+async function selected(operation) {
+  if (!['start', 'return', 'cancel', 'abandon'].includes(operation)) throw new Error('operation_denied');
+  const [tab] = await chrome.tabs.query({active: true, lastFocusedWindow: true});
+  // activeTab is granted by the user's toolbar gesture. Never send a full
+  // URL, query, title, DOM, login field, cookie or identity to the native host.
+  const url = tab?.url && new URL(tab.url);
+  const origin = url && !url.username && !url.password && url.origin;
+  if (!airlines.has(origin) || tab.pendingUrl || tab.status !== 'complete') {
+    stopSelected();
+    return {status: 'blocked', reason: 'approved_airline_tab_required'};
+  }
+  if (operation === 'return' && (!selectedTab || tab.id !== selectedTab.tab || origin !== selectedTab.origin)) {
+    stopSelected();
+    return {status: 'blocked', reason: 'return_tab_mismatch'};
+  }
+  if (operation === 'start') {
+    detach();
+    selectedTab = {tab: tab.id, origin};
+  }
+  const generation = ++selectedEpoch;
+  const reply = await request(operation, {tab: tab.id, origin}, selectedSchema);
+  const [active] = await chrome.tabs.query({active: true, lastFocusedWindow: true});
+  if (generation !== selectedEpoch || active?.id !== tab.id || active?.pendingUrl ||
+      !active?.url || new URL(active.url).origin !== origin) {
+    stopSelected();
+    throw new Error('interrupted');
+  }
+  if (operation !== 'start' || reply.state !== 'user_control') selectedTab = null;
+  return {status: reply.status, state: reply.state, reason: reply.reason};
+}
 
 async function control(operation) {
   if (operation === 'open') {
@@ -158,7 +198,11 @@ async function control(operation) {
 }
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.url !== CONTROL || !message || Object.keys(message).join(',') !== 'operation') return false;
-  control(message.operation).then(result => respond(result), error => {
+  const op = message.operation;
+  if (typeof op !== 'string') return false;
+  const result = op.startsWith('selected-') && !sender.tab
+    ? selected(op.slice('selected-'.length)) : control(op);
+  result.then(result => respond(result), error => {
     detach(); request('interrupt').catch(() => {});
     const reason = ['native_host_missing', 'native_disconnected', 'no_fixture', 'page_timeout',
       'page_denied'].includes(error.message) ? error.message : 'connection_or_page_unavailable';
@@ -173,9 +217,11 @@ chrome.tabs.onUpdated.addListener((tab, change) => {
   }
 });
 chrome.tabs.onRemoved.addListener(tab => {
+  if (selectedTab?.tab === tab) stopSelected();
   if (tab === fixtureTab) {detach(); request('interrupt').catch(() => {});}
 });
 chrome.tabs.onActivated.addListener(async info => {
+  if (selectedTab && info.tabId !== selectedTab.tab) stopSelected();
   if (!grant || info.tabId === fixtureTab) return;
   try {
     const tab = await chrome.tabs.get(info.tabId);

@@ -1,4 +1,4 @@
-"""Synthetic-only, native-message browser authority. No airline adapter is qualified.
+"""Native-message broker. Controlled exercises and selected access are separate.
 
 The capability gate may consume ``capabilities()`` and sanitized ``records``.
 Nothing in the model-facing engine can mint or import a browser grant.
@@ -214,6 +214,8 @@ class Broker:
                                 'does not change or cancel any booking.') is None:
                     result = {'status': 'cancelled', 'state': self.state}
                 else:
+                    if self.lock.exists() and (self.lock.is_symlink() or self.lock.read_bytes() != b'controlled-fixture\n'):
+                        raise Denied('checkout_locked')
                     self.lock.unlink(missing_ok=True)
                     result = {'status': 'ok', 'state': self.state}
             else:
@@ -288,11 +290,13 @@ def _unique(pairs):
     return result
 
 
-def native_host(data_dir, *, input_stream=None, output_stream=None, approve=dialog):
+def native_host(data_dir, *, input_stream=None, output_stream=None, approve=dialog, selection=None):
     """Chrome framing only, bounded messages, no listener or request-supplied code."""
     source = input_stream if input_stream is not None else sys.stdin.buffer
     target = output_stream if output_stream is not None else sys.stdout.buffer
     broker = Broker(data_dir, approve=approve)
+    from flights.selected_access import SelectedAccess
+    access = SelectedAccess(data_dir, selection, approve=approve) if selection else None
     try:
         while True:
             header = source.read(4)
@@ -309,8 +313,24 @@ def native_host(data_dir, *, input_stream=None, output_stream=None, approve=dial
             try:
                 request = json.loads(raw, object_pairs_hook=_unique,
                                      parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
-                response = broker.handle(request)
+                if isinstance(request, dict) and request.get('schema') == 'flights-selected/v1' and access:
+                    broker.detach('selected_access')
+                    message = {k:v for k,v in request.items() if k != 'schema'}
+                    response = access.handle(message)
+                    if message.get('operation') == 'abandon' and response['reason'] == 'abandoned':
+                        selection.clear()
+                    if response['state'] == 'authorized' and message.get('operation') == 'return':
+                        # No carrier passenger page has a verified fill contract.
+                        # End access; never collect private fields speculatively.
+                        access.detach()
+                        response = dict(status='detached', state='stopped', reason='account_confirmed_no_page_access')
+                else:
+                    if access:
+                        access.detach()
+                    response = broker.handle(request)
             except (ValueError, UnicodeError, RecursionError):
+                if access:
+                    access.detach()
                 broker.detach('malformed_message')
                 response = {'schema': PROTOCOL, 'status': 'blocked', 'reason': 'malformed_message'}
             encoded = json.dumps(response, allow_nan=False, separators=(',', ':')).encode('utf-8')
@@ -318,6 +338,8 @@ def native_host(data_dir, *, input_stream=None, output_stream=None, approve=dial
             target.flush()
     finally:
         broker.detach('connection_closed')
+        if access:
+            access.detach()
 
 
 def main(argv=None):
