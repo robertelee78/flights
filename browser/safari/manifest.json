@@ -1,12 +1,13 @@
 {
   "manifest_version": 2,
-  "name": "Flights sign-in handoff",
-  "version": "0.2.0.28",
-  "description": "Locally approve a single airline sign-in handoff.",
-  "permissions": ["activeTab", "nativeMessaging", "storage"],
-  "background": {"scripts": ["background.js"], "persistent": true},
+  "name": "Flights",
+  "version": "0.2.0.29",
+  "description": "Manage which airline search pages Flights may open in this Safari profile.",
+  "permissions": ["nativeMessaging", "storage"],
+  "optional_permissions": ["https://www.delta.com/*", "https://www.virginatlantic.com/*"],
+  "background": {"scripts": ["transport.js", "permissions.js", "background.js"], "persistent": true},
   "browser_action": {
-    "default_title": "Flights sign-in handoff",
+    "default_title": "Flights airline access",
     "default_popup": "popup.html",
     "default_icon": "icon.svg"
   },

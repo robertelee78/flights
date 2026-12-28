@@ -17,11 +17,11 @@ import shutil
 import subprocess
 import sys
 
-from flights import browser_setup, host, manager, scheduler
+from flights import browser_setup, host, manager, safari_setup, scheduler
 
 # Removal must remain available after a runtime downgrade.
-INTEGRATIONS = {'host': host, 'browser': browser_setup, 'scheduler': scheduler}
-COMPONENTS = ('host', 'browser', 'scheduler')
+INTEGRATIONS = {'host': host, 'browser': browser_setup, 'scheduler': scheduler, 'safari': safari_setup}
+COMPONENTS = ('host', 'browser', 'scheduler', 'safari')
 
 
 def _parser(command):
@@ -37,7 +37,7 @@ def _check(name, ok, cause, remedy, optional=False):
     return dict(capability=name, ok=ok, cause=cause, remedy=remedy, optional=optional)
 
 
-def _inspection(info):
+def _inspection(info, skip_component=None):
     root = manager.ROOT
     checks = []
     actual = manager.identity(root)
@@ -84,7 +84,7 @@ def _inspection(info):
                                  'Use sanitized planning; this integration is not available.' if receipt is None else 'Restore the revision that owns this integration.', receipt is None))
         elif receipt is None:
             checks.append(_check(name, False, 'not enrolled', 'Run flights setup ' + name + ' to review enrollment.', True))
-        else:
+        elif name != skip_component:
             checks.extend(hook.check(root, receipt))
     for name in info['integrations'].keys() - COMPONENTS:
         checks.append(_check(name, False, 'unrecognized enrolled integration', 'Restore the revision that owns this integration.'))
@@ -159,7 +159,7 @@ def _setup(component):
         hook = INTEGRATIONS.get(component)
         if hook is None:
             raise manager.Refusal(component + ' integration is not available in this revision')
-        actual, checks = _inspection(info)
+        actual, checks = _inspection(info, skip_component=component)
         # Permit requalification of this component only. Its preview verifies
         # ownership; unrelated required checks must still pass.
         if any(not c['ok'] and not c['optional'] and c['capability'] != component for c in checks):

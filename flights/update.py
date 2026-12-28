@@ -73,6 +73,11 @@ def _stamp(path):
     if not path.exists():
         return {'kind': 'absent'}
     if path.is_dir():
+        app = Path.home() / 'Applications/Flights.app'
+        if (path == app or (path.parent == app.parent and path.name.startswith('.flights-update-')
+                            and (path / 'Contents/Info.plist').is_file())):
+            from flights.safari_setup import _tree
+            return {'kind': 'safari', 'digest': _tree(path)}
         receipt = path / m.RECEIPT
         return {'kind': 'copy', 'digest': m.digest(path),
                 'receipt': hashlib.sha256(receipt.read_bytes()).hexdigest() if receipt.is_file() else None}
@@ -207,6 +212,18 @@ def _entries(root, before, after, no_guidance, token):
                             stage=str(path.parent / (stem + '.new')),
                             backup=str(path.parent / (stem + '.old')),
                             content=source.hex() if mode == 'guidance' else str(source)))
+    previous = before['integrations'].get('safari')
+    candidate = after['integrations'].get('safari')
+    if previous and candidate and previous != candidate:
+        from flights.safari_setup import _destination, PRODUCT
+        path = _destination()
+        index = len(entries)
+        stem = '.flights-update-' + token + '-' + str(index)
+        entries.append(dict(path=str(path), mode='safari', before=_stamp(path),
+                            after={'kind': 'safari', 'digest': candidate['ownership'][str(path)]},
+                            stage=str(path.parent / (stem + '.new')),
+                            backup=str(path.parent / (stem + '.old')),
+                            content=str(_directory(root) / 'safari-build' / PRODUCT)))
     return entries
 
 
@@ -215,7 +232,9 @@ def _prepare_entry(entry, work, after):
     path.parent.mkdir(parents=True, exist_ok=True)
     if os.path.lexists(stage) or os.path.lexists(entry['backup']):
         raise m.Refusal('update staging path already exists; recover before continuing')
-    if entry['mode'] == 'copy':
+    if entry['mode'] == 'safari':
+        shutil.copytree(entry['content'], stage)
+    elif entry['mode'] == 'copy':
         shutil.copytree(work / 'skills/flights', stage,
                         ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '*.pyo', m.RECEIPT))
         m.save(stage / m.RECEIPT, m.copy_receipt(after))
@@ -275,14 +294,31 @@ def _read_journal(root):
                 or len(journal['token']) != 32 or any(c not in '0123456789abcdef' for c in journal['token'])):
             raise ValueError('invalid recovery identity')
         allowed = set(before['targets'] + before['guidance'] + ([before['cli']] if before['cli'] else []))
+        previous_safari = before['integrations'].get('safari')
+        next_safari = after['integrations'].get('safari')
+        if previous_safari and next_safari:
+            from flights.safari_setup import _destination
+            allowed.add(str(_destination()))
         for index, entry in enumerate(journal['entries']):
             path = Path(entry['path'])
             stem = '.flights-update-' + journal['token'] + '-' + str(index)
             if (str(path) not in allowed or path.parent.resolve() != path.parent
-                    or entry['mode'] not in ('copy', 'link', 'guidance')
+                    or entry['mode'] not in ('copy', 'link', 'guidance', 'safari')
                     or entry['stage'] != str(path.parent / (stem + '.new'))
                     or entry['backup'] != str(path.parent / (stem + '.old'))):
                 raise ValueError('invalid recovery target')
+            if previous_safari and next_safari and path == _destination() and entry['mode'] != 'safari':
+                raise ValueError('Safari app requires a Safari recovery entry')
+            if entry['mode'] == 'safari':
+                from flights.safari_setup import _destination, PRODUCT
+                if (not previous_safari or not next_safari or path != _destination()
+                        or entry['before'] != {'kind': 'safari', 'digest': previous_safari['ownership'][str(path)]}
+                        or entry['after'] != {'kind': 'safari', 'digest': next_safari['ownership'][str(path)]}
+                        or entry['content'] != str(_directory(root) / 'safari-build' / PRODUCT)):
+                    raise ValueError('invalid Safari recovery target')
+        safari_entries = sum(entry['mode'] == 'safari' for entry in journal['entries'])
+        if safari_entries != int(bool(previous_safari and next_safari and previous_safari != next_safari)):
+            raise ValueError('missing or duplicated Safari recovery entry')
         hashes = {hashlib.sha256(_encoded(info)).hexdigest() for info in (before, after)}
         receipt = root / m.MANAGED
         anchor = m.receipt_anchor(root)
@@ -313,6 +349,9 @@ def _finish(root, journal):
     work = _directory(root) / 'work'
     if work.exists():
         shutil.rmtree(work)
+    safari_build = _directory(root) / 'safari-build'
+    if safari_build.exists():
+        shutil.rmtree(safari_build)
     (_directory(root) / 'journal.json').unlink()
     _directory(root).rmdir()
 
@@ -323,6 +362,9 @@ def recover(root=m.ROOT):
         return False
     journal = _read_journal(root)
     before, after = journal['before'], journal['after']
+    if 'safari' in before['integrations']:
+        from flights.safari_setup import _destination, _idle
+        _idle(_destination())
     if journal['phase'] == 'complete':
         _channel(root, after)
         for entry in journal['entries']:
@@ -399,6 +441,9 @@ def update(argv):
             return
         before = m.load_receipt(root)
         _channel(root, before)
+        if 'safari' in before['integrations']:
+            from flights.safari_setup import removal_preview
+            removal_preview(root, before['integrations']['safari'])
         # Refuse drift before contacting the remote or creating a staging checkout.
         m.preflight(dict(before, guidance=[] if args.no_guidance else before['guidance']))
         remote = _remote_revision(root, before)
@@ -418,6 +463,9 @@ def update(argv):
             if work.exists():
                 # Abandoned pre-journal staging never changed installed code or targets.
                 shutil.rmtree(work)
+            safari_build = directory / 'safari-build'
+            if safari_build.exists():
+                shutil.rmtree(safari_build)
             if args.verbose:
                 print('Staging and validating recorded main channel at ' + remote)
             after = _stage(root, before, remote, work)
@@ -440,6 +488,9 @@ def update(argv):
             for entry in entries:
                 _prepare_entry(entry, work, after)
             _channel(root, before)
+            if 'safari' in before['integrations']:
+                from flights.safari_setup import removal_preview
+                removal_preview(root, before['integrations']['safari'])
             if m.load_receipt(root) != before:
                 raise m.Refusal('enrollment changed before activation')
             if after['revision'] != before['revision']:

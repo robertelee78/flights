@@ -19,8 +19,13 @@ struct Bridge {
         directory.appendingPathComponent("flight-\(id.uuidString).\(phase)")
     }
 
-    func begin(_ id: UUID) throws {
-        try Data(build.utf8).write(to: file(id, "pending"), options: .withoutOverwriting)
+    func begin(_ id: UUID, siteRequest: Bool = false) throws {
+        let marker = siteRequest ? "site:" + build : build
+        try Data(marker.utf8).write(to: file(id, "pending"), options: .withoutOverwriting)
+    }
+
+    func isCheck(_ id: UUID) -> Bool {
+        (try? Data(contentsOf: file(id, "pending"))) == Data(build.utf8)
     }
 
     // Safari can start the background page after dispatch has completed.
@@ -36,15 +41,16 @@ struct Bridge {
         }
     }
 
-    func acknowledge(_ message: [String: Any]) -> String {
+    func acknowledge(_ message: [String: Any], siteRequest: Bool = false) -> String {
         guard message.count == 2, message["action"] as? String == "bridge-check",
               let value = message["id"] as? String, let id = UUID(uuidString: value),
-              let pending = try? Data(contentsOf: file(id, "pending")), pending == Data(build.utf8)
+              let pending = try? Data(contentsOf: file(id, "pending")),
+              pending == Data((siteRequest ? "site:" + build : build).utf8)
         else { return "denied" }
         return rename(file(id, "pending").path, file(id, "answered").path) == 0 ? "answered" : "denied"
     }
 
     func clear(_ id: UUID) {
-        for phase in ["pending", "answered"] { try? FileManager.default.removeItem(at: file(id, phase)) }
+        for phase in ["pending", "answered", "result"] { try? FileManager.default.removeItem(at: file(id, phase)) }
     }
 }

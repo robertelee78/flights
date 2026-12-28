@@ -2,7 +2,7 @@
 name: flights
 description: Use for flight planning, public schedule and fare searches, comparing supplied fares, resuming local research, checking a connection or diagnosing installed flight capabilities.
 metadata:
-  version: 0.2.0-dev.28
+  version: 0.2.0-dev.29
 ---
 # Flights
 
@@ -31,7 +31,7 @@ A session MUST open the destination named in the second column for the situation
 | The operator wants to identify the installed skill | [Installation identity](access/version/GUIDE.md) |
 | The operator wants to check for or apply a pack update | [Update](access/update/GUIDE.md) |
 | The operator needs readiness, identity drift or repair advice | [Doctor](access/doctor/GUIDE.md) |
-| The traveler wants to use an existing Safari login or check an airline sign-in | [Safari handoff](access/signin/GUIDE.md) |
+| The traveler wants to manage airline access, use Safari or open an airline search page | [Safari airline access](access/signin/GUIDE.md) |
 | The operator explicitly requests a local integration | [Setup](access/setup/GUIDE.md) |
 | The traveler asks what works, what changed, or wants to disable an adapter | [Capabilities](access/capabilities/GUIDE.md) |
 | The operator wants to try the controlled browser or verify the handoff boundary | [Controlled browser](access/browser/GUIDE.md) |

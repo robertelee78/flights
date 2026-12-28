@@ -48,8 +48,8 @@ cat > "$project/Flights/Resources/Base.lproj/Main.html" <<EOF
 <h1>Flights</h1><p id="state">Safari extension status unknown.</p>
 <script>function show(enabled) { document.getElementById('state').textContent = enabled ? 'Enabled. Open Flights on the airline tab in Safari.' : 'Not enabled in Safari.'; }</script>
 <p>Version: $version</p><p>Git HEAD: $revision</p><p>Working tree SHA-256: $tree_hash</p>
-<p>Only you can enable Flights in Safari Settings &gt; Extensions. The extension requires a fresh approval for each attended handoff.</p>
-<p>To remove it, disable Flights and revoke its site permissions in Safari Settings &gt; Extensions, then remove the Flights app and its local build directory. Remove only the Flights extension container's Application Support/Flights/pending.json if present. Do not remove Safari website data, history, passwords, or your Safari profile.</p>
+<p>Enable Flights in Safari Settings &gt; Extensions. In the Flights toolbar menu, choose the airlines you want to use. You can turn each one off there.</p>
+<p>Site access lets Flights open a search page, not read your account or purchase tickets. Removing Flights does not require clearing your Safari profile or passwords.</p>
 </body></html>
 EOF
 signing=(CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=)
@@ -61,11 +61,12 @@ if [[ -n $team ]]; then
     for target in 'Flights' 'Flights Extension'; do
         plutil -insert FlightsAppGroup -string "$group" "$project/$target/Info.plist"
         plutil -insert FlightsBuild -string "$revision:$tree_hash" "$project/$target/Info.plist"
+        plutil -insert FlightsVersion -string "$version" "$project/$target/Info.plist"
     done
     signing=(CODE_SIGN_STYLE=Automatic "DEVELOPMENT_TEAM=$team" "CODE_SIGN_ENTITLEMENTS=$entitlements")
 fi
 for target in "Flights/AppDelegate.swift" "Flights Extension/SafariWebExtensionHandler.swift"; do
-    cat "$native_dir/Bridge.swift" >> "$project/$target"
+    cat "$native_dir/Bridge.swift" "$native_dir/SiteAccess.swift" >> "$project/$target"
 done
 xcodebuild -project "$project/Flights.xcodeproj" -scheme Flights -configuration Release -derivedDataPath "$output/DerivedData" "MARKETING_VERSION=$marketing" "CURRENT_PROJECT_VERSION=$iteration" "INFOPLIST_KEY_FlightsVersion=$version" "INFOPLIST_KEY_FlightsRevision=$revision" "INFOPLIST_KEY_FlightsWorkingTreeSHA256=$tree_hash" "${signing[@]}" build
 printf 'Built: %s\n' "$output/DerivedData/Build/Products/Release/Flights.app"

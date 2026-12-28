@@ -1,13 +1,12 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Flights sign-in handoff</title><link rel="stylesheet" href="popup.css"><script src="popup.js" defer></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Flights airline access</title><link rel="stylesheet" href="popup.css"><script src="transport.js" defer></script><script src="permissions.js" defer></script><script src="popup.js" defer></script></head>
 <body>
   <main>
-    <h1>Flights sign-in handoff</h1>
-    <p>Approve a one-time sign-in check for this airline tab. Flights will not read your account or credentials.</p>
-    <p>After starting, sign in or use an existing account yourself. Return to this same tab and confirm the intended account here. The handoff expires after five minutes.</p>
-    <button id="start" type="button">Approve and start on this tab</button>
-    <section aria-labelledby="pending-title"><h2 id="pending-title">Pending handoffs</h2><div id="pending"></div></section>
+    <h1>Airline access</h1>
+    <p>Choose once per airline. Flights can open the search page in this Safari profile without asking again.</p>
+    <div id="sites"></div>
+    <p>Flights won’t read your account or buy tickets. Revoking access won’t sign you out.</p>
     <p id="status" role="status" aria-live="polite"></p>
   </main>
 </body>

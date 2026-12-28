@@ -344,28 +344,33 @@ def install(argv):
 
 def prepare_update_integrations(before, candidate, staged_root):
     """Qualify enrolled components in the staged generation, never in the live checkout."""
-    if set(before['integrations']) - {'host','browser','scheduler'} or sys.version_info < (3, 12):
+    if set(before['integrations']) - {'host','browser','scheduler','safari'} or sys.version_info < (3, 12):
         raise Refusal('enrolled integrations need a qualified update handler')
     probe = '''import json,sys
 from pathlib import Path
 root = Path(sys.argv[1])
 sys.path.insert(0, str(root))
-from flights import host, browser_setup
+from flights import host, browser_setup, safari_setup
 previous = json.load(sys.stdin)
 result = {}
 if 'scheduler' in previous:
     from flights import scheduler
     result['scheduler'] = scheduler.update(root, previous['scheduler'])
-for name, hook in [('host', host), ('browser', browser_setup)]:
+for name, hook in [('safari', safari_setup), ('host', host), ('browser', browser_setup)]:
     if name in previous:
         result[name] = hook.update(root, previous[name])
 print(json.dumps(result))
 '''
-    process = subprocess.run([sys.executable, '-IB', '-c', probe, staged_root],
-                             input=json.dumps(before['integrations']), capture_output=True,
-                             text=True, timeout=600)
+    # Keep the update lock alive in the staged qualifier if the launcher dies.
+    from flights.update import _run
+    try:
+        process = _run([sys.executable, '-IB', '-c', probe, staged_root],
+                       input=json.dumps(before['integrations']), capture_output=True,
+                       text=True, timeout=900)
+    except subprocess.TimeoutExpired as exc:
+        raise Refusal('staged integration qualification timed out; no enrolled integration was activated') from exc
     if process.returncode:
-        raise Refusal('staged integration failed qualification; close the dedicated browser and inspect flights doctor')
+        raise Refusal('staged integration failed qualification; close enrolled browser support, provide required signing locally, and inspect flights doctor')
     return json.loads(process.stdout)
 
 
@@ -389,6 +394,20 @@ def controlled_browser():
                 EXTENSION_ORIGIN+'control.html']
         return subprocess.run(args, env=browser_setup.launch_environment(paths),
                               cwd=paths['home'], stderr=subprocess.DEVNULL).returncode
+
+
+def controlled_safari(action, site):
+    """Operator-only fixed-site commands, never exposed through the model engine."""
+    from flights import safari_setup
+    from flights.update import pending_update
+    with mutation_lock():
+        if pending_update():
+            raise Refusal('finish the interrupted update before using Safari support')
+        info = load_receipt()
+        receipt = info['integrations'].get('safari')
+        if receipt is None:
+            raise Refusal('run flights setup safari to enroll the optional signed app')
+        return safari_setup.operator(ROOT, receipt, action, site)
 
 
 def main(argv):
@@ -432,7 +451,14 @@ def main(argv):
                 output = Path(argv[2]).expanduser().absolute()
                 if output.resolve().is_relative_to(ROOT):
                     raise Refusal('choose a build destination outside the Flights checkout')
-                return subprocess.run([ROOT/'browser/native/build.sh', output]).returncode
+                from flights.safari_setup import _command, PRODUCT
+                result = _command([ROOT/'browser/native/build.sh', output], timeout=600)
+                if result.returncode:
+                    raise Refusal('Safari build failed; inspect Xcode locally. Signing output is withheld.')
+                print('Built:', output / PRODUCT)
+                return 0
+        elif len(argv) == 3 and argv[0] == 'safari' and argv[1] in ('status', 'open') and argv[2] in ('delta', 'virgin'):
+            return controlled_safari(argv[1], argv[2])
         elif argv == ['browser']:
             return controlled_browser()
         elif argv == ['version']:
@@ -440,7 +466,7 @@ def main(argv):
         elif argv in ([], ['help'], ['--help']):
             print('Usage: flights version | update [--check] [--no-guidance] [--verbose] | help\n'
                   '       flights status [--json] | doctor [--json] | setup COMPONENT | uninstall\n'
-                  '       flights safari build OUTPUT_DIRECTORY\n'
+                  '       flights safari build OUTPUT_DIRECTORY | safari {status,open} {delta,virgin}\n'
                   '       flights local < request.json | session | browser | preferences {view,apply,correct,revoke,forget}\n'
                   '       flights capabilities [status|disable|enable] [--site SITE] [--json] | tick')
         elif argv[0] in ('status', 'doctor', 'setup', 'uninstall'):

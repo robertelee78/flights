@@ -1,116 +1,59 @@
-/* The popup never accesses page content or listens for page messages. */
-const HOST = 'com.flights.concierge';
-const KEY = 'handoffs';
-const SITES = new Map([
-  ['https://www.delta.com', 'Delta'],
-  ['https://www.virginatlantic.com', 'Virgin Atlantic'],
-]);
-const TERMINAL = new Set(['confirmed', 'mismatch', 'cancelled', 'expired', 'denied']);
-
-function createHandoffs(api, uuid) {
-  async function read() {
-    return (await api.storage.session.get(KEY))[KEY] || {};
-  }
-  async function save(records) {
-    await api.storage.session.set({ [KEY]: records });
-  }
-  async function activeTab() {
-    const tabs = await api.tabs.query({ active: true, currentWindow: true });
-    const tab = tabs[0];
-    let site;
-    try { site = new URL(tab.url).origin; } catch { return null; }
-    return Number.isSafeInteger(tab.id) && tab.id > 0 && SITES.has(site)
-      ? { tab: tab.id, site } : null;
-  }
-  async function send(action, binding) {
-    const response = await api.runtime.sendNativeMessage(HOST, { action, ...binding });
-    return response && typeof response.status === 'string' ? response.status : 'denied';
-  }
-  return {
-    read,
-    activeTab,
-    async start(approved) {
-      const current = await activeTab();
-      if (!current || !approved || current.tab !== approved.tab || current.site !== approved.site) return 'invalid-tab';
-      const records = await read();
-      if (records[current.site]) return 'already-pending';
-      const binding = { site: current.site, tab: current.tab, nonce: uuid() };
-      // Store before sending so closing the popup cannot lose a successful start.
-      records[current.site] = binding;
-      await save(records);
-      const status = await send('start', binding);
-      if (status !== 'pending') { delete records[current.site]; await save(records); }
-      return status;
-    },
-    async finish(site, action) {
-      const records = await read();
-      const binding = records[site];
-      if (!binding || !SITES.has(site)) return 'missing';
-      if (!['confirm', 'cancel', 'mismatch'].includes(action)) return 'denied';
-      if (action === 'confirm') {
-        const current = await activeTab();
-        if (!current || current.tab !== binding.tab || current.site !== binding.site) action = 'mismatch';
-      }
-      // Consume locally before sending: even a lost native reply cannot replay a return.
-      delete records[site];
-      await save(records);
-      return send(action, binding);
-    },
-  };
-}
-
-if (typeof module !== 'undefined') module.exports = { createHandoffs, SITES, TERMINAL };
-if (typeof document !== 'undefined') {
-  const handoffs = createHandoffs(browser, () => crypto.randomUUID());
+/* User-level site opt-in only. This popup never reads a Safari tab or account. */
+function mountPopup(document, permissions) {
   const status = document.getElementById('status');
-  const pending = document.getElementById('pending');
-  const start = document.getElementById('start');
+  const sites = document.getElementById('sites');
+  const controls = [];
   let busy = false;
-  const messages = {
-    pending: 'Already signed in? Check the account and confirm below. Otherwise, sign in with Safari and reopen Flights on this tab.',
-    confirmed: 'Account confirmed. The handoff is complete and detached.',
-    mismatch: 'Account, tab or site mismatch. The handoff ended.',
-    cancelled: 'Handoff cancelled.', expired: 'Handoff expired. Start again to continue.',
-    busy: 'Another handoff is already active for this site.', denied: 'Handoff denied.',
-    'invalid-tab': 'Open the Delta or Virgin Atlantic site in the active tab first.',
-    'already-pending': 'This site already has a pending handoff.',
-    missing: 'This handoff is no longer pending.',
-  };
-  async function render() {
-    const records = await handoffs.read();
-    pending.replaceChildren();
-    for (const [site, name] of SITES) {
-      if (!records[site]) continue;
-      const row = document.createElement('div'); row.className = 'pending';
-      const label = document.createElement('strong'); label.textContent = name;
-      row.append(label, document.createElement('br'));
-      for (const [action, text] of [['confirm', 'Confirm intended account'], ['mismatch', 'Wrong account'], ['cancel', 'Cancel']]) {
-        const button = document.createElement('button'); button.type = 'button'; button.textContent = text;
-        button.addEventListener('click', event => run(event, () => handoffs.finish(site, action)));
-        row.append(button);
-      }
-      pending.append(row);
-    }
-    if (!pending.childElementCount) pending.textContent = 'None';
-  }
-  async function run(event, operation) {
-    if (!event.isTrusted || busy) return;
-    busy = true; start.disabled = true;
-    for (const button of pending.querySelectorAll('button')) button.disabled = true;
-    try { const result = await operation(); status.textContent = messages[result] || 'Handoff unavailable.'; }
-    catch { status.textContent = 'The local Flights handoff is unavailable. Cancel any pending handoff before starting again.'; }
-    finally { busy = false; await refresh(); }
-  }
-  let approved;
+  let rendering = 0;
   async function refresh() {
-    start.disabled = true;
-    try {
-      approved = await handoffs.activeTab();
-      await render();
-      start.textContent = approved ? `Approve ${SITES.get(approved.site)} on this tab` : messages['invalid-tab'];
-      start.disabled = !approved;
-    } catch { status.textContent = 'Safari handoff unavailable.'; }
+    const version = ++rendering;
+    const values = await Promise.all(controls.map(async row => {
+      try { return await permissions.current(row.site); } catch { return null; }
+    }));
+    if (version !== rendering) return;
+    controls.forEach((row, index) => {
+      row.label.textContent = values[index] ? 'Site opt-in enabled' : 'Not enrolled';
+      row.enable.disabled = busy || Boolean(values[index]);
+      // Revoke remains available even when a native check fails or Safari has only a site grant.
+      row.revoke.disabled = busy;
+    });
   }
-  start.addEventListener('click', event => run(event, () => handoffs.start(approved)));
-  refresh();
+  async function run(event, site, action) {
+    if (!event.isTrusted || busy) return;
+    busy = true;
+    for (const row of controls) { row.enable.disabled = true; row.revoke.disabled = true; }
+    try {
+      // enroll invokes Safari's permission prompt before any await, preserving the user gesture.
+      const result = await permissions[action](site);
+      status.textContent = result === 'enrolled'
+        ? 'Site opt-in enabled. No account has been verified and no search has run.'
+        : result === 'revoked'
+          ? 'Site opt-in revoked. This does not sign you out of the airline.'
+          : action === 'enroll'
+            ? 'Opt-in was not completed. Safari permission and the local Flights app must both agree.'
+            : 'Flights access is blocked. Revocation could not be confirmed; reopen the local Flights app and retry.';
+    } catch {
+      status.textContent = 'Site opt-in is unavailable. No account access or search is authorized.';
+    } finally {
+      busy = false;
+      await refresh();
+    }
+  }
+  for (const [site, name] of permissions.sites) {
+    const section = document.createElement('section'); section.className = 'site';
+    const title = document.createElement('h2'); title.textContent = name;
+    const origin = document.createElement('p'); origin.className = 'origin'; origin.textContent = site;
+    const label = document.createElement('p'); label.textContent = 'Checking site opt-in…'; label.setAttribute('role', 'status');
+    const enable = document.createElement('button'); enable.type = 'button'; enable.textContent = `Enable ${name}`; enable.disabled = true;
+    const revoke = document.createElement('button'); revoke.type = 'button'; revoke.textContent = `Revoke ${name}`; revoke.disabled = true;
+    enable.addEventListener('click', event => run(event, site, 'enroll'));
+    revoke.addEventListener('click', event => run(event, site, 'revoke'));
+    controls.push({ site, label, enable, revoke });
+    section.append(title, origin, label, enable, revoke);
+    sites.append(section);
+  }
+  permissions.subscribe(() => { void refresh(); });
+  return refresh();
 }
+if (typeof module !== 'undefined') module.exports = { mountPopup };
+if (typeof document !== 'undefined') void mountPopup(document, globalThis.flightPermissions);

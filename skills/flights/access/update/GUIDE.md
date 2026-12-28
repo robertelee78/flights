@@ -12,7 +12,7 @@ A session working this leaf MUST also follow the [access domain rules](../GUIDE.
 2. Only at the operator's explicit request, the operator MUST run `flights update`. It stages and validates the exact recorded channel revision before advancing by fast-forward. The session MUST NOT schedule or silently initiate updates.
 3. The operator MAY add `--verbose` for staging progress or `--no-guidance` to skip instruction-file changes for this refresh. Existing custom destinations, copy mode and installation opt-outs remain enrolled; an update does not discover new destinations or enroll integrations.
 4. After a changed installation, the session MUST request a new agent session. It MUST NOT hot-reload procedures or claim that a matching skill name establishes the loaded revision.
-5. A separately built Safari app is not updated by this command. Before the next attended check the operator MUST replace a mismatched build using the [Safari handoff](../signin/GUIDE.md).
+5. For an enrolled [Safari app](../signin/GUIDE.md), the operator MUST make the original signing team available through `FLIGHTS_DEVELOPMENT_TEAM`. Update does not adopt separately built apps or grant website access.
 
 ## What the results mean
 

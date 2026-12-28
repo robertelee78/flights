@@ -1,9 +1,10 @@
-body { font: 14px -apple-system, BlinkMacSystemFont, sans-serif; color: #17233b; background: #fff; width: 320px; margin: 0; }
+body { font: 14px -apple-system, BlinkMacSystemFont, sans-serif; color: #17233b; background: #fff; width: 350px; margin: 0; }
 main { padding: 16px; }
 h1 { font-size: 18px; margin: 0 0 10px; }
-h2 { font-size: 15px; margin: 18px 0 8px; }
+h2 { font-size: 15px; margin: 0 0 6px; }
 p { line-height: 1.4; }
 button { font: inherit; padding: 7px 10px; margin: 3px 4px 3px 0; cursor: pointer; }
 button:disabled { cursor: default; }
-.pending { border-top: 1px solid #d8dfeb; padding: 8px 0; }
+.site { border-top: 1px solid #d8dfeb; padding: 12px 0; }
+.origin { font-size: 12px; overflow-wrap: anywhere; margin: 0; }
 #status { min-height: 1.4em; }
