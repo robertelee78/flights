@@ -19,4 +19,4 @@ Confirmed means the traveler confirmed the account locally. It grants no permiss
 
 ## Dropping down a level
 
-If the toolbar action is absent, the operator MAY check app identity and extension activation. Cancel stale pending checks or let the five-minute lock expire. The session MUST NOT substitute another browser, copy a profile or retry an approval automatically.
+The session SHOULD run `Flights.app/Contents/MacOS/Flights --extension-status` from the verified build directory before asking the traveler to inspect settings. Exit 0 means enabled, 2 disabled, and 1 unknown. Unknown does not mean missing. This checks only extension activation, not airline access. Cancel stale pending checks or let the five-minute lock expire. The session MUST NOT substitute another browser, copy a profile or retry an approval automatically.

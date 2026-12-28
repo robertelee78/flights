@@ -39,6 +39,7 @@ for settings in "$project/Flights.xcodeproj/project.xcproj" "$project/Flights.xc
     fi
 done
 cp "$native_dir/SafariWebExtensionHandler.swift" "$project/Flights Extension/SafariWebExtensionHandler.swift"
+cp "$native_dir/app/AppDelegate.swift" "$project/Flights/AppDelegate.swift"
 # The generated app is only an identity and activation guide; it never opens
 # Safari preferences or changes extension permissions by itself.
 cat > "$project/Flights/Resources/Base.lproj/Main.html" <<EOF
