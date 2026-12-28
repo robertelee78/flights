@@ -226,7 +226,7 @@ class WatchLedger:
         event_id = uuid.uuid4().hex
         db.execute("INSERT INTO watch_states VALUES (?,?,?,?,?,?) ON CONFLICT(watch_id,event_key,kind) DO UPDATE SET source_id=excluded.source_id,state=excluded.state,transition=excluded.transition", (spec["watch_id"], source_id, event_key, kind, state, transition))
         db.execute("INSERT INTO watch_events VALUES (?,?,?,?,?,?,?,?,?)", (event_id, spec["watch_id"], source_id, spec["revision"], kind, state, transition, _json(detail), now))
-        if spec["delivery"] == "notification":
+        if spec["delivery"] == "notification" and (kind != 'coverage' or source['access'] == 'public'):
             db.execute("INSERT INTO watch_outbox (event_id,state,next_at) VALUES (?,'pending',?)", (event_id, now))
 
     def _gap(self, db, spec, source_id, since, reason, now):
@@ -255,6 +255,36 @@ class WatchLedger:
             _json(event["detail"])
             seen.add(event["kind"])
         return events
+
+    def record_attended(self, watch_id, revision, observed_at, changes, scope='comparison'):
+        """Append locally confirmed comparison results without qualifying a feed."""
+        now = int(self.store.clock())
+        with self.store.transaction() as db:
+            watch = self._get(db, watch_id)
+            if not watch or watch[0] != revision or self._state(watch, now) != 'active':
+                raise WatchLedgerError('watch changed during confirmation')
+            spec = watch[2]
+            db.execute('CREATE TABLE IF NOT EXISTS watch_reviews (watch_id TEXT NOT NULL '
+                       'REFERENCES watch_watches(watch_id) ON DELETE CASCADE, scope TEXT NOT NULL, '
+                       'observed_at INTEGER NOT NULL, PRIMARY KEY(watch_id,scope))')
+            previous = db.execute('SELECT observed_at FROM watch_reviews WHERE watch_id=? AND scope=?',
+                                  (watch_id,scope)).fetchone()
+            if observed_at > now or (previous and previous[0] >= observed_at):
+                raise WatchLedgerError('watch comparison must be newer')
+            db.execute('INSERT OR REPLACE INTO watch_reviews VALUES (?,?,?)',(watch_id,scope,observed_at))
+            sources = {}
+            for ref, raw in db.execute('SELECT source_id,source FROM watch_sources WHERE watch_id=?',(watch_id,)):
+                source = json.loads(raw)
+                sources[source['leg'],source['action']] = ref
+            for leg,event in changes:
+                kind = event['kind']
+                action = 'schedule' if kind == 'equipment' else kind
+                ref = sources.get((leg,action))
+                if (not ref or kind not in spec['events'] or event['state'] not in ('active','recovered')
+                        or not any(item['id']==leg and item['departure']>now for item in spec['legs'])):
+                    raise WatchLedgerError('event outside the watched scope')
+                self._transition(db,spec,ref,kind,event['state'],event['detail'],now)
+        return self.status(watch_id)
 
     def tick(self, read, notify, locked, watch_id=None, force=False):
         """Coalesce missed intervals; ``force`` requests one manual recheck.
@@ -341,7 +371,11 @@ class WatchLedger:
                 row = db.execute("SELECT e.revision,s.source,o.state,o.attempts,o.next_at FROM watch_events e JOIN watch_sources s USING(source_id) JOIN watch_outbox o USING(event_id) WHERE e.event_id=?", (event_id,)).fetchone()
                 if row is None or row[2] not in {"pending", "failed"}:
                     continue
-                if not self._eligible(db, watch_id, row[0], json.loads(row[1]), now):
+                watch = self._get(db,watch_id)
+                source = json.loads(row[1])
+                live = (watch and watch[0]==row[0] and self._state(watch,now)=='active'
+                        and any(leg['id']==source['leg'] and leg['departure']>now for leg in watch[2]['legs']))
+                if not live:
                     db.execute("UPDATE watch_outbox SET state='cancelled' WHERE event_id=?", (event_id,))
                     continue
                 if not force and (row[4] > now or row[3] >= MAX_DELIVERY_ATTEMPTS):

@@ -9,7 +9,7 @@ import sqlite3
 import time
 import uuid
 
-from flights import capabilities, manager, private, public_search, ranking, rosters, scheduler, snapshots
+from flights import capabilities, disruption, manager, private, public_search, quotes, ranking, rosters, savings, scheduler, snapshots
 from flights.public_web import Stop
 from flights.storage import Storage, StorageError
 from flights.watch_ledger import WatchLedger, WatchLedgerError
@@ -86,6 +86,33 @@ def _read(paths, spec, source):
         equipment=row['equipment'],confidence='inferred'))
 
 
+def _legs(row):
+    result = []
+    for leg, extra in zip(row['segments'],disruption.project(row),strict=True):
+        _require(leg.get('departure') and leg.get('arrival') and leg.get('operating'),'verified-flight-required')
+        result.append(dict(id=leg['id'],origin=leg['origin'],destination=leg['destination'],date=leg['date'],
+                           flight=leg['operating'],departure=int(datetime.fromisoformat(leg['departure']).timestamp()),
+                           arrival=int(datetime.fromisoformat(leg['arrival']).timestamp()),
+                           departure_local=leg['departure'][:16],arrival_local=leg['arrival'][:16],
+                           equipment=leg.get('equipment'),configuration=leg.get('configuration'),cabin=leg.get('cabin')))
+        result[-1].update(extra)
+    return result
+
+
+def _price(row):
+    _require('watch_scope' in row,'refresh-comparison-required')
+    extras = sorted(ranking._digest([line['kind'],line['id'],line['quantity'],line['included'],sorted(line['applies_to'])])
+                    for ticket in row['tickets'] for line in ticket.get('lines',[]))
+    paths = [[leg for leg in row['segments'] if leg['direction']==direction] for direction in ('outbound','return')]
+    endpoints = [[path[0]['origin'],path[-1]['destination']] for path in paths if path]
+    comparison = dict(row['watch_scope'],restrictions=row['restrictions'],cabins=row['cabins'],extras=extras,
+                      protection='protected',ticket_shape=row['ticket_shape'],fit=row['fit'],nights=row['nights'],endpoints=endpoints,
+                      dates=row['dates'],route=[[leg['origin'],leg['destination'],leg['operating']] for leg in row['segments']])
+    return dict(id=row['id'],total_minor=row['total_minor'],currency=row['currency'],observed_at=row['observed_at'],
+                current_until=row['current_until'],state=row['state'],payment_basis=row.get('payment_basis','cash'),
+                comparison=comparison)
+
+
 def _baseline(store, request, now):
     data = request['payload']
     _require(data.keys() == _CHOICE | {'action','events','delivery','scope','expires_at'})
@@ -101,26 +128,35 @@ def _baseline(store, request, now):
              and len(row['tickets'])==1 and not any(row['overnight']) and row['fit']=='fit-verified'
              and not any('independent' in label for vec in row.get('boundaries',{}).values() for label in vec),
              'unsupported-watch-shape')
-    legs = []
-    for leg in row['segments']:
-        _require(leg.get('departure') and leg.get('arrival') and leg.get('operating'),'verified-flight-required')
-        legs.append(dict(id=leg['id'],origin=leg['origin'],destination=leg['destination'],date=leg['date'],
-                         flight=leg['operating'],departure=int(datetime.fromisoformat(leg['departure']).timestamp()),
-                         arrival=int(datetime.fromisoformat(leg['arrival']).timestamp()),
-                         departure_local=leg['departure'][:16],arrival_local=leg['arrival'][:16],
-                         equipment=leg.get('equipment'),configuration=leg.get('configuration'),cabin=leg.get('cabin')))
+    legs = _legs(row)
     _require(legs and min(x['departure'] for x in legs)>now,'journey-already-departed')
     return row,legs,snapshot['coverage'].get('policy_revision') or str(request['revision'])
+
+
+def _confirmed_seats(row,legs):
+    assignments = []
+    for item in row['segments']:
+        options = item.get('seating',{}).get('proposals',[])
+        if not options or item.get('fit') != 'fit-verified':
+            return
+        assignments.append(options[0]['assignment'])
+    details = ['These are proposals, not assignments. Confirm ONLY if the airline shows every seat as assigned. '
+               'Cancel skips assignment tracking.']
+    for leg,assignment in zip(legs,assignments,strict=True):
+        details.append(leg['flight']+' · '+leg['date']+': '+', '.join(
+            f'{person}: {seat}' for person, seat in sorted(assignment.items())))
+    if private.dialog('Are these the actual assigned seats?', '\n'.join(details)) is not None:
+        for leg,assignment in zip(legs,assignments,strict=True):
+            leg['assigned_seats'] = assignment
 
 
 def _spec(store,request,installation,paths):
     now = int(store.clock())
     data = request['payload']
     row, legs, policy = _baseline(store,request,now)
-    baseline = {k:row.get(k) for k in ('id','revision','total_minor','currency','restrictions','ticket_shape',
-                                       'cabins','fit','nights','dates','boundaries','payment_basis')}
+    baseline = _price(row)
     baseline.update(installation=installation, party_size=len(row['party']),
-                    extras=[line['id'] for ticket in row['tickets'] for line in ticket['lines']])
+                    restrictions=row['restrictions'],cabins=row['cabins'])
     return dict(watch_id=uuid.uuid4().hex,revision=1,scope=data['scope'],policy_revision=str(policy),
                 expires_at=min(data['expires_at'],max(leg['arrival'] for leg in legs)),baseline=baseline,
                 events=data['events'],delivery=data['delivery'],legs=legs,sources=_sources(paths,data['events'],legs,now))
@@ -174,10 +210,113 @@ def _tick(ledger,paths,installation,watch_id=None,force=False):
     return dict(reads=reads,delivered=delivered,locked=locked)
 
 
+def _confirmed_review(ledger,request,current,installation):
+    """Read only a fresh, locally reviewed offer. A watch never selects it."""
+    store, data = ledger.store, request['payload']
+    _require(_CHOICE | {'action','watch_id'} <= data.keys() <= _CHOICE | {'action','watch_id','refund'})
+    ref = data['watch_id']
+    _require(isinstance(ref,str) and re.fullmatch('[a-f0-9]{32}',ref))
+    status = ledger.status(ref)
+    spec = status['spec']
+    baseline = spec['baseline']
+    _require(status['state']=='active' and baseline.get('installation')==installation,'inactive-watch')
+    _require('comparison' in baseline, 'reenrollment-required')
+    now = int(store.clock())
+    snap = snapshots.load(store,request['run_id'],request['revision'],data['snapshot_id'],now)
+    row = next((item for item in snap['rows'] if item['id']==data['offer_id']),None)
+    _require(row and type(data['offer_revision']) is int and row['revision']==data['offer_revision']
+             and row['observed_at'] > baseline['observed_at'] and now < row['current_until']
+             and row['observed_at'] <= now and len(row['tickets'])==1 and row.get('payment_basis','cash')=='cash'
+             and not any(row['overnight']) and not any('independent' in v for values in row.get('boundaries',{}).values()
+                                                        for v in values), 'fresh-continuous-quote-required')
+    new = _price(row)
+    expected, actual = baseline['comparison'],new['comparison']
+    _require(expected['party_key']==actual['party_key'] and expected['market']==actual['market'],'party-or-market-changed')
+    refund = data.get('refund')
+    if refund is not None:
+        _require(spec['scope']=='purchased' and 'savings' in spec['events'])
+        savings.validate_refund(refund)
+    legs = _legs(row)
+    route = ', '.join('{flight} {origin}-{destination} {date}'.format(**leg) for leg in legs)
+    _require(not scheduler.is_locked() and current(),'review-unavailable')
+    detail = (_consent(spec) + '\nNew observation: ' + route +
+              f"\n{new['currency']} {new['total_minor']} minor units. I checked this exact airline observation.")
+    if refund is not None:
+        detail += ('\nI verified the following applicable fare rules, fees, incremental lost extras and any net '
+                   'credit value for this exact replacement (minor units):\n'+json.dumps(refund,sort_keys=True))
+    _require(private.dialog('Compare with the pinned watch? No exchange.',detail) is not None,'cancelled')
+    if (spec['scope']=='purchased' and 'seats' in spec['events'] and expected['route']==actual['route']
+            and expected['dates']==actual['dates']):
+        _confirmed_seats(row,legs)
+    now = int(store.clock())
+    _require(current() and not scheduler.is_locked() and now < min(snap['expires_at'],row['current_until']),
+             'review-expired')
+    changes = []
+    reason = 'not-requested'
+    if 'savings' in spec['events'] and min(leg['departure'] for leg in spec['legs']) > now:
+        computed = savings.evaluate(spec,new,now,refund)
+        reason = computed['reason']
+        changes.extend((spec['legs'][0]['id'],event) for event in computed['events'])
+    if (expected['route']==actual['route'] and expected['dates']==actual['dates']
+            and all(old['date']==new_leg['date'] for old,new_leg in zip(spec['legs'],legs,strict=True))):
+        # Network IDs include the departure instant. Once the operating
+        # services and local days match, align by position so a changed clock
+        # (and both sides of its transfer) can actually trigger an alert.
+        refs = {item['id']:old['id'] for old,item in zip(spec['legs'],legs,strict=True)}
+        for leg, update in zip(spec['legs'],legs,strict=True):
+            update['id'] = leg['id']
+            for transfer in update['transfers']:
+                transfer['segments'] = [refs[key] for key in transfer['segments']]
+            if leg['departure'] <= now:
+                continue
+            source = next(s for s in spec['sources'] if s['leg']==leg['id'])
+            observation = dict(refreshed=update,observed_at=new['observed_at'],
+                               current_until=new['current_until'],confidence='confirmed')
+            changes.extend((leg['id'],event) for event in disruption.detect(spec,source,observation,now))
+    reviewed = ledger.record_attended(ref,status['revision'],row['observed_at'],changes)
+    return dict(_view(reviewed),savings_check=reason,action='review-only',exchange_authority=False)
+
+
+def _service(ledger,data,current,installation):
+    _require(data.keys()=={'action','watch_id','leg_index','source_kind','cancelled','observed_at','valid_until'})
+    _require(data['source_kind'] in ('airline','airport') and type(data['cancelled']) is bool
+             and all(type(data[k]) is int for k in ('leg_index','observed_at','valid_until')))
+    status = ledger.status(data['watch_id'])
+    spec = status['spec']
+    _require(status['state']=='active' and 'cancellation' in spec['events']
+             and spec['baseline'].get('installation')==installation and 0<=data['leg_index']<len(spec['legs']))
+    leg = spec['legs'][data['leg_index']]
+    observed = data['observed_at']
+    deadline = min(observed+900,data['valid_until'],leg['departure'])
+    _require('observed_at' in spec['baseline'],'reenrollment-required')
+    _require(spec['baseline']['observed_at']<observed<=ledger.store.clock()<deadline,'stale-service-observation')
+    detail = ('I personally verified this dated flight status with the ' + data['source_kind'] + ':\n' +
+              '{flight} · {origin} → {destination} · {date}'.format(**leg) +
+              ('\nCancelled' if data['cancelled'] else '\nOperating') +
+              '\nA missing search result does not count. No change to a booking.')
+    _require(current() and not scheduler.is_locked(),'review-unavailable')
+    _require(private.dialog('Confirm published flight status?',detail) is not None,'cancelled')
+    now = int(ledger.store.clock())
+    _require(current() and not scheduler.is_locked() and now<deadline,'review-expired')
+    fact = dict(value=data['cancelled'],source_kind=data['source_kind'],confidence='confirmed',
+                observed_at=observed,valid_until=deadline)
+    source = next(s for s in spec['sources'] if s['leg']==leg['id'] and s['action']=='cancellation')
+    update = dict(refreshed=dict(leg,cancellation=fact), observed_at=observed,
+                  current_until=deadline,confidence='confirmed')
+    events = disruption.detect(dict(spec,events=['cancellation']),source,update,now)
+    _require(events,'service-status-unverified')
+    return _view(ledger.record_attended(status['watch_id'],status['revision'],observed,
+                                       [(leg['id'],event) for event in events],'service:'+leg['id']))
+
+
 def run(store, request, current, installation, paths=None):
     data = request['payload']
-    ledger = WatchLedger(store)
+    ledger = WatchLedger(store,disruption.detect)
     action = data.get('action')
+    if request['operation']=='watch' and action=='service':
+        return _service(ledger,data,current,installation)
+    if request['operation']=='watch' and action=='compare':
+        return _confirmed_review(ledger,request,current,installation)
     if request['operation']=='watch' and action=='background':
         _require(data.keys()=={'action','site','kind','enabled'} and data['site']=='flyteam'
                  and data['kind']=='schedule' and type(data['enabled']) is bool)
@@ -192,7 +331,11 @@ def run(store, request, current, installation, paths=None):
         spec = _spec(store,request,installation,paths)
         _require(private.dialog('Enroll this local watch?',_consent(spec)) is not None,'cancelled')
         _require(current(),'qualified-session-required')
-        _baseline(store,request,int(store.clock()))
+        row, _, _ = _baseline(store,request,int(store.clock()))
+        if spec['scope']=='purchased' and 'seats' in spec['events']:
+            _confirmed_seats(row,spec['legs'])
+            _require(current(),'qualified-session-required')
+            _baseline(store,request,int(store.clock()))
         return _view(ledger.enroll(spec))
     else:
         _require(data.keys()=={'action','watch_id'} and action in ('pause','resume','delete','recheck','status'))
@@ -232,7 +375,7 @@ def execute(request,current):
             with Storage() as store:
                 result = run(store,request,current,installation,paths)
                 return dict(state='observed',reason='watch-status',watch=result)
-    except (WatchLedgerError,ranking.RankingError,snapshots.SnapshotError,KeyError,TypeError,OverflowError):
+    except (WatchLedgerError,ranking.RankingError,snapshots.SnapshotError,quotes.QuoteError,KeyError,TypeError,OverflowError):
         raise Stop('watch-or-selection-unavailable') from None
 
 
@@ -241,7 +384,7 @@ def tick():
         with manager.mutation_lock():
             installation,paths = _enrolled()
             with Storage() as store:
-                report = _tick(WatchLedger(store),paths,installation)
+                report = _tick(WatchLedger(store,disruption.detect),paths,installation)
                 print(json.dumps(dict(status='ok',**report)))
                 return 0
     except (Stop,WatchLedgerError,StorageError,sqlite3.Error) as exc:

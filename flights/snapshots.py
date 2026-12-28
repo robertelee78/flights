@@ -24,7 +24,7 @@ _ROW_FIELDS = frozenset((
     'party', 'restrictions', 'ticket_shape', 'overnight', 'cabins', 'stops',
     'fit', 'product', 'processes', 'buffer_minutes', 'elapsed_minutes',
     'preferred_region', 'fallback', 'primary_closed', 'path', 'segments',
-    'tickets', 'transfers', 'branch_id', *_CLASS_FIELDS,
+    'tickets', 'transfers', 'branch_id', 'watch_scope', 'watch_patterns', *_CLASS_FIELDS,
 ))
 _SUMMARY_FIELDS = (
     'id', 'revision', 'state', 'reasons', 'observed_at', 'current_until',

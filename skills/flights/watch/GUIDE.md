@@ -12,6 +12,7 @@ The session MUST open only the procedure needed.
 |---|---|
 | A specific current option needs a new watch | [Enroll](enroll/GUIDE.md) |
 | The traveler needs status, recheck, pause, resume or deletion | [Manage](manage/GUIDE.md) |
+| A fresh quote, seat, schedule, transfer or official flight status changed | [Check changes](events/GUIDE.md) |
 
 ## Limits
 

@@ -95,7 +95,8 @@ def _leg(segment, direction, ticket, fare_leg, packet, gaps, failures):
         gaps.update(fit['gaps'] or [fit['state']])
     leg.update(fit=fit['state'], product=_product(detail['features']), features=detail['features'],
                equipment=detail['equipment'], configuration=detail['configuration'], sold=sold,
-               seating=fit, layout_evidence=detail['evidence'], seat_rows=[])
+               seating=fit, layout_evidence=detail['evidence'], seat_rows=[],
+               topology_key=_digest(detail['seat_graph']) if detail['seat_graph'] else None)
     if detail['seat_graph'] and fit['proposals']:
         chosen = {seat for proposal in fit['proposals'] for seat in proposal['assignment'].values()}
         leg['seat_rows'] = [row for row in detail['seat_graph']['rows']
@@ -148,6 +149,14 @@ def _clock_checks(row, request, failures, gaps):
     row['elapsed_minutes'] = duration
 
 
+def watch_scope(resolved):
+    """Bind rechecks to the same traveler ages, requirements and date window."""
+    request = resolved['request']
+    return dict(party_key=_digest(sorted(request['party'],key=lambda person:person['traveler_ref'])),
+                policy_revision=_digest([resolved['policy'],request]),
+                market=request['point_of_sale'],flexible=request['date_mode']=='flexible')
+
+
 def _sale(sale, branch, receipt, index, packet, checks, regions, resolved):
     request = resolved['request']
     quote = sale['quote']
@@ -163,7 +172,8 @@ def _sale(sale, branch, receipt, index, packet, checks, regions, resolved):
                ticket_shape=branch['ticket_shape'], overnight=[False]*len(directions), cabins=[], stops=[],
                product=0, fit='fit-verified', processes=0, buffer_minutes=None, elapsed_minutes=None,
                preferred_region=False, fallback=[], primary_closed=[], path=[], segments=[], tickets=tickets, transfers=[],
-               branch_id=branch['branch_id'])
+               branch_id=branch['branch_id'], watch_scope=watch_scope(resolved),
+               watch_patterns={d:resolved['effective_policy'][d]['seat_groups'] for d in directions})
     if sale['state'] == 'rejected':
         failures.update(sale['reasons'])
     elif sale['state'] != 'verified':

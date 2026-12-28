@@ -118,7 +118,8 @@ export default function flights(pi) {
             : request.operation === 'travelers' ? ['plan/travelers/GUIDE.md', 'plan/GUIDE.md']
             : ['watch','stop'].includes(request.operation) ? [
                 request.operation === 'watch' && request.payload.action === 'enroll'
-                    ? 'watch/enroll/GUIDE.md' : 'watch/manage/GUIDE.md', 'watch/GUIDE.md']
+                    ? 'watch/enroll/GUIDE.md' : ['compare', 'service'].includes(request.payload.action)
+                    ? 'watch/events/GUIDE.md' : 'watch/manage/GUIDE.md', 'watch/GUIDE.md']
             : TICKETS.includes(request.operation) ? ['search/ticket-prices/GUIDE.md', 'search/GUIDE.md']
             : PARTNERS.includes(request.operation) ? ['search/awards/GUIDE.md', 'search/GUIDE.md']
             : SCHEDULES.includes(request.operation) ? ['search/rosters/GUIDE.md', 'search/GUIDE.md']

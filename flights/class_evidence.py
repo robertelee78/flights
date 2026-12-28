@@ -202,6 +202,8 @@ def _normalize(directions, party, design, price, raw_intent, evidence, now):
     payments = [payment_by_id[ticket['id']] for ticket in ordered_tickets]
     shape = [(t['shape'], [[positions[ref] for ref in part] for part in t['slices']]) for t in ordered_tickets]
     row = dict(id='class-' + ranking._digest(identity), design_id=design['id'], revision=revision,
+               watch_scope=ranking.watch_scope(resolved),
+               watch_patterns={d:resolved['effective_policy'][d]['seat_groups'] for d in names},
                state='eligible', reasons=[], observed_at=now, current_until=now + 900,
                compare_until=now + 86400, total_minor=None, currency='',
                dates=[directions[name][0]['date'] for name in names], offset=0, nights=None,

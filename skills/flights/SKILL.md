@@ -2,7 +2,7 @@
 name: flights
 description: Use for flight planning, public schedule and fare searches, comparing supplied fares, resuming local research, checking a connection or diagnosing installed flight capabilities.
 metadata:
-  version: 0.2.0-dev.23
+  version: 0.2.0-dev.24
 ---
 # Flights
 
@@ -65,6 +65,7 @@ A session MUST open the destination named in the second column for the situation
 | The request concerns planning but the next operation is unclear | [Planning](plan/GUIDE.md) |
 | The traveler wants to set up a watch on a specific journey | [Enroll a watch](watch/enroll/GUIDE.md) |
 | The traveler wants to inspect, pause, resume, recheck or stop a watch | [Manage a watch](watch/manage/GUIDE.md) |
+| The traveler wants to check watch savings or a changed seat, aircraft, schedule or transfer | [Check changes](watch/events/GUIDE.md) |
 | The traveler wants to understand watch capabilities | [Watches](watch/GUIDE.md) |
 | A booking or account operation is requested | [Planning](plan/GUIDE.md#unavailable-capabilities) |
 | An operation fails without an explained result | The current leaf's “Dropping down a level” section; a session MUST NOT open a sibling to diagnose it. |
