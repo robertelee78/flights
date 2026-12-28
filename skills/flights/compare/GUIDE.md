@@ -13,6 +13,7 @@ A session MUST open only the matching destination in the second column.
 | Situation | Open |
 |---|---|
 | The traveler wants a premium stopover or separate tickets across an overnight break | [Compare overnight designs](overnight/GUIDE.md) |
+| Ticket designs and payment alternatives need a comfort-first comparison | [Compare complete journeys](classes/GUIDE.md) |
 | The traveler wants to sort or filter the offline board | [Open the board](board/GUIDE.md) |
 | The traveler needs recommendations, a page of options, a specific flight or a choice by ID | [Rank and inspect](ranking/GUIDE.md) |
 | The traveler needs a seat proposal, a pair, a seating fee or a map-risk explanation | [Check party seating](seats/GUIDE.md) |

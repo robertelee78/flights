@@ -13,6 +13,7 @@ from flights import board, board_view, ranking, snapshots
 from flights.storage import Storage
 from test_ranking import research
 from test_storage import IsolatedProtection
+from test_board_view import comfort_snapshot
 from playwright.sync_api import expect
 
 
@@ -72,6 +73,67 @@ def walk(runtime, preview=None):
             page.clock.fast_forward(86400000)
             expect(row.locator('.offer-status')).to_have_text('Expired')
             print('Current → as observed → expired clocks passed.',flush=True)
+        comparison = comfort_snapshot(snapshot)
+        comparison_document = board_view.render(comparison)
+        # A distinct immutable document gets a fresh CSP and clock context.
+        with board.window(str(executable), home, comparison_document) as page:
+            page.set_default_timeout(4500)
+            comparison_ids = [item['id'] for item in comparison['rows']]
+            assert visible() == comparison_ids
+            protected = page.locator('.offer[data-offer-id="synthetic-protected"]')
+            mixed = page.locator('.offer[data-offer-id="synthetic-independent-night"]')
+            reverse = page.locator('.offer[data-offer-id="synthetic-reversed"]')
+            award = page.locator('.offer[data-offer-id="synthetic-award"]')
+            unknown = page.locator('.offer[data-offer-id="synthetic-clockless"]')
+            expect(protected).to_contain_text('Family comfort pick')
+            expect(protected).to_contain_text('Adjacent adult-child pairs')
+            expect(protected).to_contain_text('synthetic-protected-design')
+            expect(mixed).to_contain_text('Independent with an overnight')
+            expect(mixed).to_contain_text('Same-day independent → Protected overnight')
+            expect(reverse).to_contain_text('Protected overnight → Same-day independent')
+            for fact in ('Bag-handling steps', 'Useful rest', '7h 0m', 'Disruption recovery',
+                         'no missed-connection protection', 'Not a verified allowance after every required step'):
+                expect(mixed).to_contain_text(fact)
+            for amount in ('USD 120.00', 'EUR 500.00', '240,000 Synthetic Miles points'):
+                expect(mixed.locator('.offer-total')).to_contain_text(amount)
+            assert mixed.get_attribute('data-price') == ''
+            assert award.get_attribute('data-price') == ''
+            expect(award.locator('.offer-status')).to_have_text('Current')
+            expect(unknown.locator('.offer-status')).to_have_text('Price clocks unavailable')
+            page.locator('#filter-payment').select_option('mixed')
+            assert visible() == ['synthetic-independent-night', 'synthetic-reversed'], visible()
+            assert mixed.get_attribute('data-comparison-class') != reverse.get_attribute('data-comparison-class')
+            page.locator('#filter-class').select_option(mixed.get_attribute('data-comparison-class'))
+            assert visible() == ['synthetic-independent-night']
+            expect(page.locator('#hidden-count')).to_have_text('6')
+            page.locator('#reset-filters').click()
+            page.locator('#filter-currency').select_option('EUR')
+            assert visible() == ['synthetic-independent-night', 'synthetic-reversed', 'synthetic-incomplete']
+            page.locator('#reset-filters').click()
+            page.locator('#sort-by').select_option('price')
+            assert visible()[:2] == ['synthetic-protected', 'synthetic-locked-first']
+            page.locator('#filter-price').fill('9000')
+            assert 'synthetic-award' not in visible() and 'synthetic-independent-night' not in visible()
+            page.locator('#reset-filters').click()
+            mixed.locator('summary').first.click()
+            expect(mixed).to_contain_text('Ticket 1')
+            expect(mixed).to_contain_text('Operating flight')
+            assert not page.locator('img, iframe, form, a[href]').count()
+            if preview:
+                page.screenshot(path=str(preview.with_name(preview.stem + '-comfort' + preview.suffix)))
+            page.clock.install(time=now)
+            page.set_content(comparison_document)
+            page.clock.fast_forward(901000)
+            expect(award.locator('.offer-status')).to_have_text('As observed only')
+            expect(mixed.locator('.offer-status')).to_have_text('As observed only')
+            observed_opacity = float(award.locator('.price').evaluate('(element) => getComputedStyle(element).opacity'))
+            assert observed_opacity < 1
+            page.clock.fast_forward(86400000)
+            expect(award.locator('.offer-status')).to_have_text('Expired')
+            expired_opacity = float(award.locator('.price').evaluate('(element) => getComputedStyle(element).opacity'))
+            assert expired_opacity < observed_opacity
+            assert sorted(visible()) == sorted(comparison_ids)
+            print('Family lead, fit, ordered boundaries, payment/class filters, native components, original IDs and fading award clocks passed:', len(comparison_ids), flush=True)
         with tempfile.TemporaryDirectory(dir=home) as data:
             session = board.BoardSession()
             try:

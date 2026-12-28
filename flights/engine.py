@@ -194,6 +194,12 @@ def execute(request):
         if len(json.dumps(result)) > 240000:
             raise Invalid('Overnight comparison exceeds the host budget. Split by hotel design or sale.')
         return result
+    if op == 'classes':
+        from flights import classes, ranking
+        try:
+            return classes.execute(request)
+        except ranking.RankingError as exc:
+            raise Invalid(str(exc)) from None
     if op in ('rank', 'results', 'choose'):
         from flights.ranking import RankingError, execute as ranking
         try:

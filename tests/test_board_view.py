@@ -16,6 +16,74 @@ def snapshot(payload=None, age=0):
                 as_of=NOW, expires_at=NOW + 600, rows=rows, coverage=coverage, ordering=ordering)
 
 
+def comfort_snapshot(base=None):
+    """Synthetic normalized comparison rows; no acquisition or ranking claim."""
+    value = deepcopy(base if base is not None else snapshot())
+    template = next(row for row in value['rows'] if row['state'] == 'eligible')
+    now = value['as_of']
+
+    def row(identity, **changes):
+        item = deepcopy(template)
+        item.update(id=identity, design_id=identity + '-design', plan_id='synthetic-plan',
+                    family=True, adult_access='verified', bag_steps=0, rest_minutes=0,
+                    recovery='protected', payment_basis='cash',
+                    boundaries={'outbound': []}, payments=[
+                        dict(ticket='synthetic-ticket', payment='cash', currency='USD', program=None)],
+                    cash_totals=[dict(unit='USD', total=822000, complete=True, known_subtotal=822000,
+                                      tickets=['synthetic-ticket'])], points_totals=[],
+                    comfort_reasons=['Verified family fit; protected recovery.'],
+                    seat_summary=['Adjacent adult-child pairs in consecutive rows.'])
+        item.update(changes)
+        return item
+
+    protected = row('synthetic-protected')
+    locked = row('synthetic-locked-first', fit='layout-capable', adult_access='unknown',
+                 cabins=['international_first'], seat_summary=['First suites; adult reach unverified.'],
+                 comfort_reasons=['Higher cabin remains visible; seats are not verified.'])
+    mixed = row('synthetic-independent-night', total_minor=None, payment_basis='mixed',
+                ticket_shape='independent', stops=[2], overnight=[True], recovery='independent',
+                bag_steps=4, buffer_minutes=45, rest_minutes=420,
+                boundaries={'outbound': ['same_day_independent', 'overnight_protected']},
+                payments=[dict(ticket='award-ticket', payment='award', currency='USD', program='Synthetic Miles'),
+                          dict(ticket='cash-ticket', payment='cash', currency='EUR', program=None)],
+                cash_totals=[dict(unit='USD', total=12000, complete=True, known_subtotal=12000, tickets=['award-ticket']),
+                             dict(unit='EUR', total=50000, complete=True, known_subtotal=50000, tickets=['cash-ticket'])],
+                points_totals=[dict(unit='Synthetic Miles', total=240000, complete=True,
+                                    known_subtotal=240000, tickets=['award-ticket'])],
+                currency='', comfort_reasons=['Reclaim and recheck bags; no missed-connection protection.'])
+    # Keep the same physical path while exposing opposite boundary and payment
+    # orders as distinct classes, not an unordered set of protection labels.
+    segment = deepcopy(mixed['segments'][0])
+    mixed['segments'] = [dict(deepcopy(segment), id='synthetic-leg-' + str(index),
+                              origin=origin, destination=destination, seating={}, seat_rows=[])
+                         for index, (origin, destination) in enumerate((('BOS', 'FRA'), ('FRA', 'MUC'), ('MUC', 'VIE')))]
+    mixed['tickets'] = [dict(ticket='award-ticket', currency='USD', total_minor=12000,
+                             points=240000, program='Synthetic Miles', observed_at=now,
+                             current_until=now + 900, compare_until=now + 86400),
+                        dict(ticket='cash-ticket', currency='EUR', total_minor=50000,
+                             observed_at=now, current_until=now + 900, compare_until=now + 86400)]
+    reversed_row = deepcopy(mixed)
+    reversed_row.update(id='synthetic-reversed', design_id='synthetic-reversed-design',
+                        boundaries={'outbound': list(reversed(mixed['boundaries']['outbound']))},
+                        payments=list(reversed(mixed['payments'])))
+    award = row('synthetic-award', total_minor=None, payment_basis='award',
+                payments=[dict(ticket='award-ticket', payment='award', currency='USD', program='Synthetic Miles')],
+                cash_totals=[dict(unit='USD', total=12000, complete=True, known_subtotal=12000, tickets=['award-ticket'])],
+                points_totals=deepcopy(mixed['points_totals']))
+    award['tickets'] = [deepcopy(mixed['tickets'][0])]
+    incomplete = row('synthetic-incomplete', state='conditional', total_minor=None, currency='EUR',
+                     cash_totals=[dict(unit='EUR', total=None, complete=False, known_subtotal=30000,
+                                       tickets=['synthetic-ticket'])],
+                     comfort_reasons=['Required regional fare is missing; subtotal is not payable.'])
+    unknown = row('synthetic-clockless', observed_at=0, current_until=0, compare_until=0)
+    value['rows'] = [protected, locked, mixed, reversed_row, award, incomplete, unknown]
+    for horizon in value['ordering'].values():
+        horizon.update(picks=[dict(id=protected['id'], labels=['family_comfort', 'comfort'])],
+                       suppressed={}, excluded={}, provisional_reasons={}, savings={},
+                       no_anchor_baseline=[item['id'] for item in value['rows']])
+    return value
+
+
 class Document(HTMLParser):
     """Observe the document as HTML, not just as escaped source substrings."""
 
@@ -252,6 +320,63 @@ class BoardView(unittest.TestCase):
         self.assertEqual(board_view._money(822000, 'CLF'), 'CLF 82.2000')
         self.assertEqual(board_view._money(None, 'USD'), 'Not quoted')
         self.assertEqual(board_view._money(0, 'USD'), 'USD 0.00')
+
+    def test_family_comfort_native_components_and_original_ids_remain_visible(self):
+        value = comfort_snapshot()
+        before = deepcopy(value)
+        document = Document(board_view.render(value))
+        text = document.visible_text
+        for item in value['rows']:
+            self.assertIn(item['id'], text)
+            self.assertIn(item['design_id'], text)
+            for reason in item['comfort_reasons'] + item['seat_summary']:
+                self.assertIn(reason, text)
+        for expected in ('Family comfort pick', 'Adult access / supervision', 'Bag-handling steps',
+                         'Useful rest', '7h 0m', 'Disruption recovery', 'Independent with an overnight',
+                         'Same-day independent → Protected overnight', 'Protected overnight → Same-day independent',
+                         'USD 120.00', 'EUR 500.00', '240,000 Synthetic Miles points',
+                         'Known subtotal EUR 300.00', 'incomplete cash price',
+                         'not a comparable full cash fare'):
+            self.assertIn(expected, text)
+        offers = {attrs['data-offer-id']: attrs for _, attrs in document.with_class('offer')}
+        self.assertNotEqual(offers['synthetic-independent-night']['data-comparison-class'],
+                            offers['synthetic-reversed']['data-comparison-class'])
+        for identity in ('synthetic-award', 'synthetic-independent-night', 'synthetic-incomplete'):
+            self.assertEqual(offers[identity]['data-price'], '')
+        self.assertEqual(offers['synthetic-award']['data-status'], 'current')
+        self.assertEqual(offers['synthetic-clockless']['data-status'], 'conditional')
+        self.assertEqual(value, before)
+
+    def test_legacy_night_does_not_invent_protection(self):
+        row = deepcopy(next(item for item in snapshot()['rows'] if item['state'] == 'eligible'))
+        row.update(overnight=[True], stops=[1])
+        text = board_view._boundary_text(row)
+        self.assertIn('Intentional overnight · protection not recorded', text)
+        self.assertNotIn('Protected overnight', text)
+
+    def test_ordered_payment_classes_and_new_display_values_do_not_leak_sources(self):
+        value = comfort_snapshot()
+        first, other = value['rows'][2:4]
+        other['boundaries'] = deepcopy(first['boundaries'])
+        # Same boundaries; only payment order changes.
+        self.assertNotEqual(board_view._comparison_key(first), board_view._comparison_key(other))
+        secret = 'PRIVATE-SYNTHETIC-SOURCE'
+        first['payments'][0].update(source=secret, traveler_ref=secret)
+        first['cash_totals'][0]['source'] = secret
+        first['comfort_reasons'].append('<img src=x onerror="alert(1)">')
+        first['seat_summary'].append('Source https://private.invalid/hidden')
+        source = board_view.render(value)
+        document = Document(source)
+        self.assertNotIn(secret, source)
+        self.assertNotIn('private.invalid', source)
+        self.assertFalse(any(tag == 'img' for tag, _ in document.elements))
+        self.assertIn('<img src=x onerror="alert(1)">', document.visible_text)
+        self.assertIn('[address omitted]', document.visible_text)
+        award = value['rows'][4]
+        award['total_minor'] = 12000  # A co-payment must never become a cash scalar.
+        self.assertIsNone(board_view._cash_price(award))
+        self.assertEqual(board_view._status(award, NOW + 900), ('observed', 'As observed only'))
+        self.assertEqual(board_view._status(award, NOW + 86400), ('expired', 'Expired'))
 
     def test_empty_research_and_unpriced_rows_are_not_zero_price_offers(self):
         value = snapshot()

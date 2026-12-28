@@ -14,19 +14,23 @@ class SnapshotError(ValueError):
     """A payload-free snapshot refusal safe for the public controller."""
 
 
+_CLASS_FIELDS = (
+    'design_id', 'plan_id', 'boundaries', 'payment_basis', 'payments', 'cash_totals', 'points_totals',
+    'family', 'adult_access', 'bag_steps', 'rest_minutes', 'recovery', 'comfort_reasons', 'seat_summary',
+)
 _ROW_FIELDS = frozenset((
     'id', 'revision', 'state', 'reasons', 'observed_at', 'current_until',
     'compare_until', 'total_minor', 'currency', 'dates', 'offset', 'nights',
     'party', 'restrictions', 'ticket_shape', 'overnight', 'cabins', 'stops',
     'fit', 'product', 'processes', 'buffer_minutes', 'elapsed_minutes',
     'preferred_region', 'fallback', 'primary_closed', 'path', 'segments',
-    'tickets', 'transfers', 'branch_id',
+    'tickets', 'transfers', 'branch_id', *_CLASS_FIELDS,
 ))
 _SUMMARY_FIELDS = (
     'id', 'revision', 'state', 'reasons', 'observed_at', 'current_until',
     'compare_until', 'total_minor', 'currency', 'dates', 'offset', 'nights',
-    'ticket_shape', 'overnight', 'cabins', 'stops', 'fit', 'product',
-    'processes', 'buffer_minutes', 'elapsed_minutes',
+    'ticket_shape', 'overnight', 'cabins', 'stops',
+    'fit', 'product', 'processes', 'buffer_minutes', 'elapsed_minutes', *_CLASS_FIELDS,
 )
 _COVERAGE_FIELDS = frozenset((
     'total', 'closed', 'missing', 'complete', 'unresolved', 'conditional',
@@ -183,6 +187,19 @@ def _load(db, run_id, revision, snapshot_id, now):
         raise SnapshotError('snapshot is unavailable') from None
     if expired or deadline is not None and now >= deadline:
         raise SnapshotError('snapshot handle expired')
+    if any('plan_id' in row for row in snapshot['rows']):
+        from flights import partitions, routes
+        request = dict(run_id=run_id, revision=revision, payload={})
+        try:
+            for row in snapshot['rows']:
+                if 'plan_id' not in row:
+                    continue
+                plan, head, paths, _ = partitions._load(db, request, row['plan_id'])
+                design = partitions._item(db, row['plan_id'], row['design_id'])
+                if not partitions._decision(db, head, paths, design, plan['inputs']['include_reserve'])['price_eligible']:
+                    raise SnapshotError('Ticket design is no longer price eligible.')
+        except routes.RouteError:
+            raise SnapshotError('Ticket plan changed. Refresh the comparison.') from None
     return snapshot
 
 
@@ -263,7 +280,7 @@ def _detail(snapshot, payload, row):
     if segment_id is not None:
         result['segment_id'] = segment_id
     if section == 'fare':
-        result.update(_project(row, ('total_minor', 'currency', 'restrictions')))
+        result.update(_project(row, ('total_minor', 'currency', 'restrictions', *_CLASS_FIELDS)))
         tickets = row.get('tickets', [])
         if segment_id is not None:
             selected = []

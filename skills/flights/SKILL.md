@@ -2,7 +2,7 @@
 name: flights
 description: Use for flight planning, public schedule and fare searches, comparing supplied fares, resuming local research, checking a connection or diagnosing installed flight capabilities.
 metadata:
-  version: 0.2.0-dev.19
+  version: 0.2.0-dev.20
 ---
 # Flights
 
@@ -49,6 +49,7 @@ A session MUST open the destination named in the second column for the situation
 | Dated routes need independent terminal, bag and ticket evidence | [Bind connection facts](search/connections/GUIDE.md) |
 | The cabin sold, aircraft configuration or an equipment change needs checking | [Resolve layout](search/layout/GUIDE.md) |
 | The traveler needs whole-party fare combinations, conditional returns or a coverage receipt | [Inventory and gaps](search/inventory/GUIDE.md) |
+| The traveler needs family-first recommendations or a comparison of protected, independent, overnight or award choices | [Compare complete journeys](compare/classes/GUIDE.md) |
 | The traveler wants the private sortable comparison board | [Open the board](compare/board/GUIDE.md) |
 | The traveler wants ranked flights, a comparison page, one leg or a stable choice | [Rank and inspect](compare/ranking/GUIDE.md) |
 | The traveler wants to sit together or evaluate an available or locked seat map | [Check party seating](compare/seats/GUIDE.md) |

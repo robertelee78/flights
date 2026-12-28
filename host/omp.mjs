@@ -12,7 +12,7 @@ const PARTNERS = ['partners', 'qualify-partners'];
 const PUBLIC = ['public', 'qualify-public', 'travelers', ...SCHEDULES, ...TICKETS, ...PARTNERS];
 const OPERATIONS = ['plan', 'next', 'observe', 'compare', 'select', 'cancel', 'quote', 'intent', 'dates',
     'transfer', 'routes', 'network', 'partitions', 'ticket-prices', 'rest', 'connections', 'layout', 'inventory', 'seats',
-    'rank', 'results', 'choose', 'overnight', 'boundary', 'awards'];
+    'rank', 'results', 'choose', 'overnight', 'boundary', 'awards', 'classes'];
 const DENIED = ['bash', 'read', 'write', 'edit', 'eval', 'browser', 'task', 'indirect', 'forged_approval'];
 const LIMIT = 256 * 1024;
 
