@@ -129,6 +129,8 @@ class Partitions(unittest.TestCase):
                     leg('3', 'EWR', 'VIE', '2028-05-02T10:00-04:00', '2028-05-03T01:00+02:00')]
         through = [dict(direction='outbound', source='synthetic', segments=['1', '3'])]
         paths = self.opened(segments, ['1', '2'], through=through)
+        self.plan()
+        self.assertTrue(all('hotel-and-ground-feasibility-unverified' in r['gaps'] for r in self.rows()))
         self.plan(nights={'outbound': [0]})
         rows = self.rows()
         self.assertEqual({tuple(row['boundaries']['outbound']) for row in rows},
@@ -207,6 +209,11 @@ class Partitions(unittest.TestCase):
         self.assertEqual(row['boundaries'], {'outbound': []})
         self.assertEqual(row['tickets'][0]['shape'], 'one_way')
         self.assertEqual(row['pricing_checks']['outbound']['protection'], 'protected')
+        network.run(self.store,request(dict(action='extend',network_id=self.handle,zones={'BOS':'America/New_York'}),
+                                       'refresh','network'))
+        self.assertEqual(partitions.run(self.store,envelope),replay)
+        with self.assertRaises(routes.RouteError):
+            partitions.resolve(self.store,request({}),self.plan_id,row['id'])
 
     def test_whole_party_dates_identity_and_shape_validation(self):
         segments = [leg('1', 'BOS', 'FRA', '2028-05-01T18:00-04:00', '2028-05-02T07:00+02:00'),

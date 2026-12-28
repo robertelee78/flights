@@ -164,7 +164,10 @@ def _command(argv):
     parser.add_argument('--json',action='store_true')
     parser.add_argument('--site', default=SITE)
     parser.add_argument('--kind', choices=('departures','arrivals','carriers','schedule','one_way','return','partners'))
+    parser.add_argument('--party', choices=('solo','group','family'))
     args = parser.parse_args(argv)
+    if args.party and args.kind not in ('one_way','return'):
+        raise manager.Refusal('Party scope applies to ticket checks only.')
     from flights import browser_setup
     from flights.public_search import adapters, scope
     if not _known(args.site):
@@ -173,7 +176,9 @@ def _command(argv):
     if args.kind == 'partners' and args.site in ('amex','delta','virgin-atlantic'):
         from flights.partner_reads import scope as kind_scope
     elif args.kind in ('one_way','return') and args.site == 'condor':
-        from flights.ticket_search import scope as kind_scope
+        from functools import partial
+        from flights.ticket_search import scope as ticket_scope
+        kind_scope = partial(ticket_scope, party=args.party or 'solo')
     elif args.kind and args.kind not in SITES.get(args.site, ()):
         raise manager.Refusal('Unsupported site and read operation.')
     else:

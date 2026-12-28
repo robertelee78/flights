@@ -124,6 +124,8 @@ def _boundary(first, onward, independent, intentional):
             reasons.append('onward-not-after-arrival')
         if independent and elapsed < 120:
             reasons.append('independent-below-120-minutes')
+        if not intentional and elapsed >= 24 * 60:
+            reasons.append('extended-wait-rest-unverified')
     label = ('overnight_' if intentional else '') + ('independent' if independent else 'protected')
     if label == 'independent':
         label = 'same_day_independent'
@@ -187,7 +189,8 @@ def _designs(plan, paths, directions, nights):
             independent = any('independent' in label for vector in boundaries.values() for label in vector)
             if independent:
                 gaps.extend(['separate-ticket-failure-exposure', 'entry-baggage-transfer-and-cutoffs-unverified'])
-            if any(label.startswith('overnight_') for vector in boundaries.values() for label in vector):
+            if 'extended-wait-rest-unverified' in reasons or any(
+                    label.startswith('overnight_') for vector in boundaries.values() for label in vector):
                 gaps.append('hotel-and-ground-feasibility-unverified')
             yield dict(id='design-' + network._digest([plan, boundaries, tickets])[:40], tickets=tickets,
                        boundaries=boundaries, state=state, reasons=list(dict.fromkeys(reasons)), gaps=gaps,
@@ -260,12 +263,6 @@ def run(store, request):
     _check(fields[action] <= data.keys() <= fields[action] | ({'offset'} if action == 'page' else set()))
     with store.transaction() as db:
         if action == 'plan':
-            head, paths, directions = _selected(db, request, data['network_id'], data['paths'])
-            _check(type(data['include_reserve']) is bool)
-            inputs = dict(paths=data['paths'], party=_party(data['party'], directions),
-                          include_reserve=data['include_reserve'], nights=_nights(data['nights'], directions))
-            for sql in _SCHEMA:
-                db.execute(sql)
             key = 'partitions:' + network._digest([request['run_id'], request['revision'], request['request_id']])
             prior = db.execute('SELECT payload FROM storage_records WHERE id=? AND run_id=?',
                                (key, request['run_id'])).fetchone()
@@ -273,6 +270,12 @@ def run(store, request):
                 saved = json.loads(prior[0])
                 _check(saved['request'] == network._digest(request), 'Partition request ID conflict.')
                 return dict(saved['result'], historical=True)
+            head, paths, directions = _selected(db, request, data['network_id'], data['paths'])
+            _check(type(data['include_reserve']) is bool)
+            inputs = dict(paths=data['paths'], party=_party(data['party'], directions),
+                          include_reserve=data['include_reserve'], nights=_nights(data['nights'], directions))
+            for sql in _SCHEMA:
+                db.execute(sql)
             plan_id = 'plan-' + network._digest([head['network_id'], inputs])
             existing = db.execute('SELECT count FROM partition_plans WHERE id=?', (plan_id,)).fetchone()
             if existing:

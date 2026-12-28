@@ -223,6 +223,17 @@ class TicketPriceTests(unittest.TestCase):
         self.payload['tickets'][0]['flight_evidence'][0]['marketed'] = 'ZZ900'
         self.assertEqual(self.evaluate()['total_minor'], 125000)
 
+    def test_protection_applies_to_onward_connections_not_two_nonstops(self):
+        for value, reason in [('unknown','unknown_protection'),('unprotected','unprotected_ticket')]:
+            self.payload['tickets'][0]['protection'] = value
+            self.assertEqual(self.evaluate()['total_minor'],125000)
+            through = dict(id='both',segments=['o1','o2'],shape='one_way',slices=[['o1','o2']])
+            price = offer(self.directions,self.party,through,10000)
+            price['protection'] = value
+            row = cash_ticket(self.directions,self.party,through,price,'US',NOW)
+            self.assertIn(reason,row['reasons'])
+            self.assertIsNone(row['total_minor'])
+
     def test_inventory_terms_path_mandatory_costs_and_seller_fail_closed(self):
         for change, reason in [({'available': 1}, 'insufficient_party_inventory'),
                                ({'available': None}, 'unknown_inventory'),
@@ -230,8 +241,6 @@ class TicketPriceTests(unittest.TestCase):
                                ({'inventory_changed': None}, 'unknown_inventory_change'),
                                ({'mandatory_costs_complete': False}, 'incomplete_mandatory_costs'),
                                ({'taxes_included': False}, 'tax_or_mandatory_charge_missing'),
-                               ({'protection': 'unknown'}, 'unknown_protection'),
-                               ({'protection': 'unprotected'}, 'unprotected_ticket'),
                                ({'kind': 'agency'}, 'not_confirmed_airline_evidence'),
                                ({'requires_login': True}, 'requires_login'),
                                ({'confidence': 'unknown'}, 'not_confirmed_airline_evidence'),

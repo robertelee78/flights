@@ -123,6 +123,15 @@ View journey details
             with self.assertRaisesRegex(Stop,'request-id-conflict'):
                 ticket_search.run(self.store,dict(self.request,operation='ticket-search'),lambda:True)
             self.assertNotEqual(ticket_search.scope('condor','return').key,ticket_search.scope('condor','one_way').key)
+            matrix = ticket_search.capabilities.Matrix(self.paths['data'])
+            family = ticket_search.scope('condor','one_way','family')
+            self.assertTrue(matrix.report(family)['actions']['read']['supported'])
+            for party in ('solo','group'):
+                self.assertFalse(matrix.report(ticket_search.scope('condor','one_way',party))['actions']['read']['supported'])
+            launch.side_effect = Stop('browser-failed')
+            failed = dict(self.request,request_id='new-read',operation='ticket-search')
+            self.assertEqual(ticket_search.run(self.store,failed,lambda:True)['reason'],'browser-failed')
+            self.assertTrue(matrix.report(family)['actions']['read']['supported'])
 
     def test_qualified_traveler_review_is_local_only_and_rejects_identity_inputs(self):
         with patch.object(public_search.manager,'mutation_lock'),patch.object(public_search,'_launch') as launch:

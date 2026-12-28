@@ -17,9 +17,10 @@ def _check(value, reason='invalid-ticket-search'):
         raise Stop(reason)
 
 
-def scope(site, kind):
+def scope(site, kind, party='solo'):
     _check(site == 'condor' and kind in ('one_way', 'return'), 'unsupported-ticket-shape')
-    return replace(public_search.scope(site), page='ticket-price-v1.' + kind,
+    _check(party in ('solo','group','family'), 'unsupported-party')
+    return replace(public_search.scope(site), page=f'ticket-price-v2.{kind}.{party}',
                    adapter=public_search.digest(condor_ticket, 'condor.py', 'ticket_search.py'))
 
 
@@ -43,6 +44,7 @@ def _query(store, request):
     for ref in ticket['segments']:
         item = index[ref]
         flight = item['operating']
+        _check(not flight or flight.startswith('DE'), 'unsupported-operating-carrier')
         _check(flight and re.fullmatch(r'DE\d{1,4}', flight) and item['stops'] == 0 and not item['conflicts']
                and item['departure'] and item['arrival'], 'exact-nonstop-required')
         legs.append(dict(flight=flight, **{k:item[k] for k in ('origin','destination','date','departure','arrival')}))
@@ -78,7 +80,8 @@ def run(store, request, current):
         _check(saved['request'] == network._digest(request),'request-id-conflict')
         return dict(saved['result'], historical=True)
     query = _query(store, request)
-    context = scope(query['site'],query['shape'])
+    party = 'family' if query['children'] else 'solo' if query['adults'] == 1 else 'group'
+    context = scope(query['site'],query['shape'],party)
     paths = public_search._enrolled()
     matrix = capabilities.Matrix(paths['data'])
     report = matrix.report(context)
@@ -95,7 +98,7 @@ def run(store, request, current):
     _check(current() and matrix.switch(context.site)==(True,generation),'revoked')
     now = int(time.time())
     success = result['state']=='observed' and result['reason']=='ticket-price-before-extras'
-    if result['reason'] not in ('cancelled','cookie-choice-declined','time-budget','action-budget'):
+    if result['reason'] not in ('cancelled','cookie-choice-declined','time-budget','action-budget','browser-failed'):
         matrix.observe(context,'read','observed' if success else 'blocked',
                        'postcondition_verified' if success else 'postcondition_failed',generation=generation)
     reply = dict(result, source=context.site, adapter=context.adapter, observed_at=now,

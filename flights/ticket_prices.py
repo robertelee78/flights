@@ -140,10 +140,11 @@ def _cash_ticket(flights, travelers, ticket, offer, market, now):
 
     quotes._require(offer['protection'] in ('protected', 'unprotected', 'unknown'),
                     'Provide explicit ticket protection evidence.')
-    if offer['protection'] == 'unknown':
-        reasons.append('unknown_protection')
-    elif len(refs) > 1 and offer['protection'] != 'protected':
-        reasons.append('unprotected_ticket')
+    # Nonstop out and back is not a connection. Protection is tested only
+    # where a single ticket carries an onward leg in the same direction.
+    has_connection = len({flights[ref][0] for ref in refs}) < len(refs)
+    if has_connection and offer['protection'] != 'protected':
+        reasons.append('unknown_protection' if offer['protection'] == 'unknown' else 'unprotected_ticket')
     for flag in ('inventory_changed', 'mandatory_costs_complete'):
         quotes._require(type(offer[flag]) is bool or offer[flag] is None,
                         'Expected a boolean or unknown status.')

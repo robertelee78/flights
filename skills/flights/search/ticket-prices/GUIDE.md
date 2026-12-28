@@ -20,6 +20,8 @@ The session MUST first [review necessary ages](../../plan/travelers/GUIDE.md) if
 
 An observed `ticket-summary` is the seller's all-party air price including the reported taxes and fees, **before** additional required seat selections or other missing extras. The session MUST retain the returned `locator`, `selection`, `query`, flight data, amounts and clocks. Repeating the exact request reads history, not inventory. A fresh request ID repeats the same fare navigation after separate confirmation. The session MUST NOT multiply a per-adult amount or treat a headline economy offer as the only cabin. It MUST stop on a technical error, failure to match either flight, changed totals, a challenge or a site refusal. Unsupported shapes, carriers and unavailable brands remain named gaps; use direct seller evidence rather than substituting another route.
 
+The operator MAY check `flights capabilities status --site condor --kind return --party family --json` (or `one_way`; party `solo`, `group` for adults together, or `family` with children). The session MUST check the exact party class and shape. Solo qualification does not establish support for a family.
+
 ### Exact request
 
 The session MUST send the single `flights/v1` envelope with `operation: "ticket-prices"`, normal request identifiers and revision, and this `payload`:
@@ -48,7 +50,7 @@ The session MUST give each supplied offer exactly these required fields, plus on
 | `path` | Opaque reference to the offer-specific reproducible airline navigation recipe, or `null` when unavailable. A generic homepage is not sufficient; never submit a session URL. |
 | `terms` | Object with exactly `change`, `refund`, `bags`, `boarding`, `seats`, `restrictions`; values are opaque labels. Use `unknown` or `conflicting` for incomplete evidence, which prevents a total. |
 | `flight_evidence` | Ordered list with exactly one observation per selected flight, schema below. |
-| `protection` | `protected`, `unprotected` or `unknown`, explicitly evidenced for this ticket only. Unknown prevents a total. A multi-flight ticket must be protected; do not relabel an independent bundle as one protected ticket. |
+| `protection` | `protected`, `unprotected` or `unknown`, explicitly evidenced for this ticket only. A ticket with an onward connection in one direction needs confirmed protection. Nonstop out and back contains no connection. Never relabel independent purchases as one protected ticket. |
 | `inventory_changed` | Boolean or `null`; true records a changed offer and null an unresolved change check. Both invalidate the usable total and clocks. False records supplied unchanged-inventory evidence, not an independent live check by this operation. |
 | Optional `confidence` | `confirmed`, `inferred`, `unknown` or `conflicting`; default `unknown`. Only confirmed airline evidence supports a total. |
 | Optional `valid_until` | Seller deadline as UTC epoch seconds. |
