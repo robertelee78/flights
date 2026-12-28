@@ -273,7 +273,10 @@ def _confirmed_review(ledger,request,current,installation):
             observation = dict(refreshed=update,observed_at=new['observed_at'],
                                current_until=new['current_until'],confidence='confirmed')
             changes.extend((leg['id'],event) for event in disruption.detect(spec,source,observation,now))
-    reviewed = ledger.record_attended(ref,status['revision'],row['observed_at'],changes)
+    alternative = (actual['route'],actual['dates']) != (expected['route'],expected['dates'])
+    savings_key = ranking._digest([actual['route'],actual['dates']]) if alternative else None
+    reviewed = ledger.record_attended(ref,status['revision'],row['observed_at'],changes,
+                                      'alternative:'+savings_key if alternative else 'comparison',savings_key=savings_key)
     return dict(_view(reviewed),savings_check=reason,action='review-only',exchange_authority=False)
 
 

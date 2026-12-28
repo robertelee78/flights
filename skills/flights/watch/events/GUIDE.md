@@ -16,6 +16,7 @@ A session working this leaf MUST also follow the [watch domain rules](../GUIDE.m
 ## What the results mean
 
 - Trigger at **at least 25%** net savings. With a 10,000 baseline, 2,499 does not trigger; 2,500 does. After purchase subtract replacement cost and additional lost extras from confirmed recoverable net or approved usable credit value, never subtracting a fee twice. No positive baseline means no percentage alert.
+- `savings_check` of `threshold-met` or `below-threshold` compares this exact itinerary. Flexible alternatives have their own alert state; they do not clear the original. `not-requested` means no price check was due. A mismatch, unsupported basis, stale quote, missing refund or unvalued credit means no qualified savings decision. The session MUST report the reason, not treat uncertainty as recovery.
 - `recent_events` reports private, scoped transitions. The session MUST distinguish inferred from confirmed changes, and an active event from recovery. Repeated evidence of the same state is not a new alert. Recovery permits a later recurrence. Use [management](../manage/GUIDE.md) for delivery failures, rechecks, pause and deletion.
 - A blocked, incomplete or stale update is not evidence of recovery. Recheck the affected facts. The session MUST NOT infer that an attended-only event is monitored automatically or that a notification was delivered exactly once.
 

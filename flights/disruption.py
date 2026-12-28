@@ -228,7 +228,7 @@ def _public_equipment(before, after):
         match = re.fullmatch(r'(?:Airbus )?(A\d{3})(?:-\d{3,4})?', value, re.IGNORECASE)
         if match:
             return match[1].upper()
-        match = re.fullmatch(r'(?:Boeing )?B?(7\d7)(?:-\d{3}[A-Z]*)?(?: \((?:WL|Sharklets)\))?',
+        match = re.fullmatch(r'(?:Boeing )?B?(7\d7)(?:-\d{1,3}[A-Z]*)?(?: \((?:WL|Sharklets)\))?',
                              value, re.IGNORECASE)
         return match[1] if match else None
     old_model, new_model = model(family), model(after)

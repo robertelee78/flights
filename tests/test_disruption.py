@@ -169,7 +169,7 @@ class Disruption(unittest.TestCase):
         source = dict(self.source, access='public')
         for label in ('A350', 'A359', 'Airbus A350-900', 'unresolved-fleet-label', None):
             self.assertEqual(disruption.detect(self.spec, source, dict(equipment=label), NOW), [])
-        for label in ('737-800 (WL)', 'A351'):
+        for label in ('737-800 (WL)', 'A351', 'Boeing 787-9', '787-10', 'B787-9'):
             event, = disruption.detect(self.spec, source, dict(equipment=label), NOW)
             self.assertEqual((event['kind'], event['state'], event['detail']['confidence']),
                              ('equipment', 'active', 'inferred'))

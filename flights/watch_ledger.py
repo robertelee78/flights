@@ -214,15 +214,23 @@ class WatchLedger:
         self.store.delete_watch(watch_id)
         return {"watch_id": watch_id, "state": "deleted"}
 
-    def _transition(self, db, spec, source_id, kind, state, detail, now):
+    def _transition(self, db, spec, source_id, kind, state, detail, now, *, savings_key=None):
         source = json.loads(db.execute("SELECT source FROM watch_sources WHERE source_id=?", (source_id,)).fetchone()[0])
         # Coverage is per-source; domain transitions are per affected leg, even
         # when independent public sources observe the same ongoing condition.
         event_key = "source:" + source_id if kind == "coverage" else "leg:" + source["leg"]
+        if kind == 'savings' and savings_key:
+            event_key += ':' + savings_key
         previous = db.execute("SELECT state,transition FROM watch_states WHERE watch_id=? AND event_key=? AND kind=?", (spec["watch_id"], event_key, kind)).fetchone()
         if (previous and previous[0] == state) or (previous is None and state == "recovered"):
             return
         transition = previous[1] + 1 if previous else 1
+        if kind == 'savings':
+            # Transition numbers share the source's outbox sequence, but
+            # each flexible itinerary has its own active/recovered state.
+            transition = db.execute('SELECT coalesce(max(transition),0)+1 FROM watch_events '
+                                    'WHERE watch_id=? AND source_id=? AND kind=?',
+                                    (spec['watch_id'],source_id,kind)).fetchone()[0]
         event_id = uuid.uuid4().hex
         db.execute("INSERT INTO watch_states VALUES (?,?,?,?,?,?) ON CONFLICT(watch_id,event_key,kind) DO UPDATE SET source_id=excluded.source_id,state=excluded.state,transition=excluded.transition", (spec["watch_id"], source_id, event_key, kind, state, transition))
         db.execute("INSERT INTO watch_events VALUES (?,?,?,?,?,?,?,?,?)", (event_id, spec["watch_id"], source_id, spec["revision"], kind, state, transition, _json(detail), now))
@@ -256,7 +264,7 @@ class WatchLedger:
             seen.add(event["kind"])
         return events
 
-    def record_attended(self, watch_id, revision, observed_at, changes, scope='comparison'):
+    def record_attended(self, watch_id, revision, observed_at, changes, scope='comparison', *, savings_key=None):
         """Append locally confirmed comparison results without qualifying a feed."""
         now = int(self.store.clock())
         with self.store.transaction() as db:
@@ -283,7 +291,7 @@ class WatchLedger:
                 if (not ref or kind not in spec['events'] or event['state'] not in ('active','recovered')
                         or not any(item['id']==leg and item['departure']>now for item in spec['legs'])):
                     raise WatchLedgerError('event outside the watched scope')
-                self._transition(db,spec,ref,kind,event['state'],event['detail'],now)
+                self._transition(db,spec,ref,kind,event['state'],event['detail'],now,savings_key=savings_key)
         return self.status(watch_id)
 
     def tick(self, read, notify, locked, watch_id=None, force=False):

@@ -71,6 +71,24 @@ class WatchCompare(unittest.TestCase):
             self.assertRegex(call.args[0],r'^[a-f0-9]{32}$')
         self.launch.assert_not_called()
 
+    def test_another_itinerary_cannot_clear_the_original_alert(self):
+        self.enroll()
+        ledger = watches.WatchLedger(self.store)
+        status = ledger.status(self.ref)
+        leg = status['spec']['legs'][0]['id']
+        def update(key, state):
+            self.now += 1
+            changes = [(leg,dict(kind='savings',state=state,detail={'different_itinerary':bool(key)}))]
+            report = ledger.record_attended(self.ref,status['revision'],self.now,changes,
+                                            scope=key or 'comparison',savings_key=key)
+            return [e['state'] for e in report['events'] if e['kind']=='savings']
+        self.assertEqual(update(None,'active'),['active'])
+        self.assertEqual(update('other','recovered'),['active'])
+        self.assertEqual(update(None,'active'),['active'])
+        self.assertEqual(update('other','active'),['active','active'])
+        self.assertEqual(update('other','recovered'),['active','active','recovered'])
+        self.assertEqual(update(None,'active'),['active','active','recovered'])
+
     def test_no_price_event_after_cancel_mismatch_or_stale_observation(self):
         self.enroll()
         self.now += 30
