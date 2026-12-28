@@ -15,6 +15,7 @@ A session MUST open the destination in the second column for the observed situat
 | Version, revision or source is unclear | [Installation identity](version/GUIDE.md) |
 | The operator requests an update check or refresh | [Update](update/GUIDE.md) |
 | Installation health or stale targets need investigation | [Doctor](doctor/GUIDE.md) |
+| The traveler wants to check a Safari airline sign-in | [Safari handoff](signin/GUIDE.md) |
 | The operator wants to enroll a component | [Setup](setup/GUIDE.md) |
 | The operator wants to verify reversible browser preparation | [Controlled browser](browser/GUIDE.md) |
 | A site changes or must be turned off | [Capability status](capabilities/GUIDE.md) |

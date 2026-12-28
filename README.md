@@ -41,6 +41,8 @@ See [trip input](skills/flights/plan/intent/GUIDE.md), [date windows](skills/fli
 
 `flights setup browser` downloads hash-pinned browser dependencies after confirmation. Run `flights browser` for the controlled exercise in a dedicated profile, not your normal browser. Use `flights capabilities --json` for evidence and limitations. A successful practice run is not a booking.
 
+For a supervised sign-in check in your existing Safari profile, use the [Safari handoff](skills/flights/access/signin/GUIDE.md). `flights safari build OUTPUT_DIRECTORY` builds a separate macOS app with Xcode. Xcode registers the app with macOS but does not enable the extension. The check does not read account information, search signed-in fares or purchase anything.
+
 On the development branch, [attended public research](skills/flights/search/public/GUIDE.md) is separate from the practice checkout. Use a qualified `flights session` to ask for a dated schedule or a provider reference. A direct shell call cannot initiate a live read. You confirm each site and the disclosed inputs locally. `flights capabilities status --site SITE --json` reports the last scoped read. Use `flights capabilities disable --site SITE` to revoke it. A public lead is not an airline quote; blocked searches remain gaps.
 
 For an existing ranked result, ask the qualified session to show the [private comparison board](skills/flights/compare/board/GUIDE.md). It opens an offline window for the current snapshot after local confirmation. Filters do not select flights. Return to chat with the stable offer ID to request a fresh check.

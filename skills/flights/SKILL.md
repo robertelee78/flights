@@ -2,11 +2,11 @@
 name: flights
 description: Use for flight planning, public schedule and fare searches, comparing supplied fares, resuming local research, checking a connection or diagnosing installed flight capabilities.
 metadata:
-  version: 0.2.0-dev.25
+  version: 0.2.0-dev.26
 ---
 # Flights
 
-This skill organizes flight decisions and compares evidence. The traveler owns constraints and commitments. The local engine owns research state; the original seller owns inventory and ticket terms. An attended public read is not checkout. Local watch scheduling needs separate enrollment and qualified sources. This revision has no airline login or booking.
+This skill organizes flight decisions and compares evidence. The traveler owns constraints and commitments. The local engine owns research state; the original seller owns inventory and ticket terms. An attended public read is not checkout. Local watch scheduling needs separate enrollment and qualified sources. A Safari sign-in check grants no account reads or booking authority.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY in this tree are interpreted as described in RFC 2119.
 
@@ -31,6 +31,7 @@ A session MUST open the destination named in the second column for the situation
 | The operator wants to identify the installed skill | [Installation identity](access/version/GUIDE.md) |
 | The operator wants to check for or apply a pack update | [Update](access/update/GUIDE.md) |
 | The operator needs readiness, identity drift or repair advice | [Doctor](access/doctor/GUIDE.md) |
+| The traveler wants to use an existing Safari login or check an airline sign-in | [Safari handoff](access/signin/GUIDE.md) |
 | The operator explicitly requests a local integration | [Setup](access/setup/GUIDE.md) |
 | The traveler asks what works, what changed, or wants to disable an adapter | [Capabilities](access/capabilities/GUIDE.md) |
 | The operator wants to try the controlled browser or verify the handoff boundary | [Controlled browser](access/browser/GUIDE.md) |
@@ -67,7 +68,7 @@ A session MUST open the destination named in the second column for the situation
 | The traveler wants to inspect, pause, resume, recheck or stop a watch | [Manage a watch](watch/manage/GUIDE.md) |
 | The traveler wants to check watch savings or a changed seat, aircraft, schedule or transfer | [Check changes](watch/events/GUIDE.md) |
 | The traveler wants to understand watch capabilities | [Watches](watch/GUIDE.md) |
-| A booking or account operation is requested | [Planning](plan/GUIDE.md#unavailable-capabilities) |
+| A booking or other account operation is requested | [Planning](plan/GUIDE.md#unavailable-capabilities) |
 | An operation fails without an explained result | The current leaf's “Dropping down a level” section; a session MUST NOT open a sibling to diagnose it. |
 
 ## Rules that hold everywhere

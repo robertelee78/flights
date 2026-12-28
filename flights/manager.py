@@ -425,6 +425,14 @@ def main(argv):
         elif argv[:1] == ['capabilities']:
             from flights.capabilities import main as capabilities
             return capabilities(argv[1:])
+        elif argv[:2] == ['safari', 'build'] and len(argv) == 3:
+            with mutation_lock():
+                if pending_update():
+                    raise Refusal('finish the interrupted update before building Safari support')
+                output = Path(argv[2]).expanduser().absolute()
+                if output.resolve().is_relative_to(ROOT):
+                    raise Refusal('choose a build destination outside the Flights checkout')
+                return subprocess.run([ROOT/'browser/native/build.sh', output]).returncode
         elif argv == ['browser']:
             return controlled_browser()
         elif argv == ['version']:
@@ -432,6 +440,7 @@ def main(argv):
         elif argv in ([], ['help'], ['--help']):
             print('Usage: flights version | update [--check] [--no-guidance] [--verbose] | help\n'
                   '       flights status [--json] | doctor [--json] | setup COMPONENT | uninstall\n'
+                  '       flights safari build OUTPUT_DIRECTORY\n'
                   '       flights local < request.json | session | browser | preferences {view,apply,correct,revoke,forget}\n'
                   '       flights capabilities [status|disable|enable] [--site SITE] [--json] | tick')
         elif argv[0] in ('status', 'doctor', 'setup', 'uninstall'):

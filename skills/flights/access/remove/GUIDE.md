@@ -8,6 +8,7 @@ A session working this leaf MUST also follow the [access domain rules](../GUIDE.
 
 ## Steps
 
+If Safari support was built separately, the operator MUST cancel any pending check, disable Flights in Safari Settings → Extensions and remove only the Flights app they installed. The manager does not own external builds. The session MUST NOT clear Safari data, passwords or profiles.
 1. The operator MUST run `flights uninstall` explicitly from the installed manager. The command prints a removal preview, including retained or modified paths.
 2. The operator MUST review the preview and choose Continue or Cancel in the local macOS dialog. The session MUST NOT supply or simulate the gesture.
 3. The operator SHOULD restart running agent sessions after removal. Private data and backups remain; removal is not a private-data purge.
