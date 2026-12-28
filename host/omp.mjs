@@ -9,7 +9,8 @@ const TOOLS = ['flights_board', 'flights_guide', 'flights_local', 'flights_publi
 const SCHEDULES = ['rosters', 'qualify-rosters', 'roster-page'];
 const TICKETS = ['ticket-search', 'qualify-ticket'];
 const PARTNERS = ['partners', 'qualify-partners'];
-const PUBLIC = ['public', 'qualify-public', 'travelers', ...SCHEDULES, ...TICKETS, ...PARTNERS];
+const PRIVATE = ['travelers', 'watch', 'stop'];
+const PUBLIC = ['public', 'qualify-public', ...PRIVATE, ...SCHEDULES, ...TICKETS, ...PARTNERS];
 const OPERATIONS = ['plan', 'next', 'observe', 'compare', 'select', 'cancel', 'quote', 'intent', 'dates',
     'transfer', 'routes', 'network', 'partitions', 'ticket-prices', 'rest', 'connections', 'layout', 'inventory', 'seats',
     'rank', 'results', 'choose', 'overnight', 'boundary', 'awards', 'classes'];
@@ -115,6 +116,9 @@ export default function flights(pi) {
         const attended = board || PUBLIC.includes(request.operation);
         const required = board ? ['compare/board/GUIDE.md', 'compare/GUIDE.md']
             : request.operation === 'travelers' ? ['plan/travelers/GUIDE.md', 'plan/GUIDE.md']
+            : ['watch','stop'].includes(request.operation) ? [
+                request.operation === 'watch' && request.payload.action === 'enroll'
+                    ? 'watch/enroll/GUIDE.md' : 'watch/manage/GUIDE.md', 'watch/GUIDE.md']
             : TICKETS.includes(request.operation) ? ['search/ticket-prices/GUIDE.md', 'search/GUIDE.md']
             : PARTNERS.includes(request.operation) ? ['search/awards/GUIDE.md', 'search/GUIDE.md']
             : SCHEDULES.includes(request.operation) ? ['search/rosters/GUIDE.md', 'search/GUIDE.md']
@@ -128,7 +132,7 @@ export default function flights(pi) {
             const result = JSON.parse(await exchange(input));
             integrity();
             active();
-            const authority = board ? 'read-only' : request.operation === 'travelers' ? 'local-only' : 'signed-out-only';
+            const authority = board ? 'read-only' : PRIVATE.includes(request.operation) ? 'local-only' : 'signed-out-only';
             if (signal?.aborted || result.authority !== authority ||
                 !['schema', 'operation', 'run_id', 'revision', 'request_id'].every(k => result[k] === request[k]) ||
                 !['ok', 'partial', 'blocked'].includes(result.status)) {
@@ -198,7 +202,7 @@ export default function flights(pi) {
             : name === 'flights_board'
             ? 'Show one immutable comparison snapshot offline after the board guide. No selection or checkout actions.'
             : name === 'flights_public'
-            ? 'Propose attended signed-out research or private local age review. Begin discovery with search/network/GUIDE.md. No identities, credentials, URLs or approval fields.'
+            ? 'Propose attended signed-out research, private age review or watch controls. Begin discovery with search/network/GUIDE.md. No identities, credentials, URLs or approval fields.'
             : 'Sanitized operator-supplied local planning only. No credentials, live sources, private operations, approvals or purchases.',
         parameters,
         async execute(_id, params, signal, _update, ctx) {

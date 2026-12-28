@@ -17,10 +17,10 @@ import shutil
 import subprocess
 import sys
 
-from flights import browser_setup, host, manager
+from flights import browser_setup, host, manager, scheduler
 
 # Removal must remain available after a runtime downgrade.
-INTEGRATIONS = {'host': host, 'browser': browser_setup}
+INTEGRATIONS = {'host': host, 'browser': browser_setup, 'scheduler': scheduler}
 COMPONENTS = ('host', 'browser', 'scheduler')
 
 
@@ -248,7 +248,9 @@ def _owned_checkout(root, info):
 def _removal_plan(info):
     root = manager.ROOT
     plan = []
-    for name, receipt in info['integrations'].items():
+    # Stop the clock before removing any dependency it could launch.
+    for name in sorted(info['integrations'], key=lambda key: key != 'scheduler'):
+        receipt = info['integrations'][name]
         hook = INTEGRATIONS.get(name)
         if hook is None:
             raise manager.Refusal('cannot remove unrecognized integration: ' + name)

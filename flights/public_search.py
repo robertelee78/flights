@@ -301,7 +301,11 @@ def respond(raw, current, board):
         request = json.loads(raw, object_pairs_hook=engine._unique, parse_constant=engine._invalid_number)
         engine._validate_request(request)
         response.update({k: request[k] for k in ('request_id', 'operation', 'run_id', 'revision')})
-        if request['operation'] == 'travelers':
+        if request['operation'] in ('watch','stop'):
+            from flights.watches import execute
+            response['authority'] = 'local-only'
+            result = execute(request,current)
+        elif request['operation'] == 'travelers':
             from flights.travelers import execute
             response['authority'] = 'local-only'
             result = execute(request, current)
@@ -327,7 +331,8 @@ def respond(raw, current, board):
         response['next'] = ('Restart with a qualified flights session.' if response.get('reason') == 'qualified-session-required'
                             else 'Stop this source. Inspect the gap or continue manually; do not infer no service.')
         if response['authority'] == 'local-only':
-            response['next'] = 'Leave ages unresolved until the traveler completes private review.'
+            response['next'] = ('Leave ages unresolved until the traveler completes private review.'
+                                if request['operation']=='travelers' else 'Inspect watch status and local enrollment.')
         if response['authority'] == 'read-only':
             response['next'] = 'Refresh the comparison if stale. Use the qualified session; no choice was made.'
     return response

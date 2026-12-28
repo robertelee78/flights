@@ -2,11 +2,11 @@
 name: flights
 description: Use for flight planning, public schedule and fare searches, comparing supplied fares, resuming local research, checking a connection or diagnosing installed flight capabilities.
 metadata:
-  version: 0.2.0-dev.21
+  version: 0.2.0-dev.22
 ---
 # Flights
 
-This skill organizes flight decisions and compares evidence. The traveler owns constraints and commitments. The local engine owns research state; the original seller owns inventory and ticket terms. An attended public read is not checkout. This revision has no airline login, booking or monitoring.
+This skill organizes flight decisions and compares evidence. The traveler owns constraints and commitments. The local engine owns research state; the original seller owns inventory and ticket terms. An attended public read is not checkout. Local watch scheduling needs separate enrollment and qualified sources. This revision has no airline login or booking.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY in this tree are interpreted as described in RFC 2119.
 
@@ -63,7 +63,10 @@ A session MUST open the destination named in the second column for the situation
 | The traveler needs effective rules for a specific trip or wants to change saved preferences | [Resolve intent](plan/intent/GUIDE.md) |
 | The traveler supplies a flight observation to inspect | [Evidence](plan/evidence/GUIDE.md) |
 | The request concerns planning but the next operation is unclear | [Planning](plan/GUIDE.md) |
-| A booking, account operation or watch is requested | [Planning](plan/GUIDE.md#unavailable-capabilities) |
+| The traveler wants to set up a watch on a specific journey | [Enroll a watch](watch/enroll/GUIDE.md) |
+| The traveler wants to inspect, pause, resume, recheck or stop a watch | [Manage a watch](watch/manage/GUIDE.md) |
+| The traveler wants to understand watch capabilities | [Watches](watch/GUIDE.md) |
+| A booking or account operation is requested | [Planning](plan/GUIDE.md#unavailable-capabilities) |
 | An operation fails without an explained result | The current leaf's “Dropping down a level” section; a session MUST NOT open a sibling to diagnose it. |
 
 ## Rules that hold everywhere

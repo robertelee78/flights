@@ -344,7 +344,7 @@ def install(argv):
 
 def prepare_update_integrations(before, candidate, staged_root):
     """Qualify enrolled components in the staged generation, never in the live checkout."""
-    if set(before['integrations']) - {'host','browser'} or sys.version_info < (3, 12):
+    if set(before['integrations']) - {'host','browser','scheduler'} or sys.version_info < (3, 12):
         raise Refusal('enrolled integrations need a qualified update handler')
     probe = '''import json,sys
 from pathlib import Path
@@ -353,6 +353,9 @@ sys.path.insert(0, str(root))
 from flights import host, browser_setup
 previous = json.load(sys.stdin)
 result = {}
+if 'scheduler' in previous:
+    from flights import scheduler
+    result['scheduler'] = scheduler.update(root, previous['scheduler'])
 for name, hook in [('host', host), ('browser', browser_setup)]:
     if name in previous:
         result[name] = hook.update(root, previous[name])
@@ -412,6 +415,9 @@ def main(argv):
                 from flights.host import launch
                 return launch(argv[1:]) or 0
             raise Refusal('flights local takes one JSON request on stdin')
+        elif argv == ['tick']:
+            from flights.watches import tick
+            return tick()
         elif argv[:1] == ['public']:
             print(json.dumps({'schema': 'flights/v1', 'status': 'blocked',
                               'reason': 'qualified-session-required', 'next': 'Use flights session.'}))
@@ -427,7 +433,7 @@ def main(argv):
             print('Usage: flights version | update [--check] [--no-guidance] [--verbose] | help\n'
                   '       flights status [--json] | doctor [--json] | setup COMPONENT | uninstall\n'
                   '       flights local < request.json | session | browser | preferences {view,apply,correct,revoke,forget}\n'
-                  '       flights capabilities [status|disable|enable] [--site SITE] [--json]')
+                  '       flights capabilities [status|disable|enable] [--site SITE] [--json] | tick')
         elif argv[0] in ('status', 'doctor', 'setup', 'uninstall'):
             from flights.lifecycle import main as lifecycle
             return lifecycle(argv)
