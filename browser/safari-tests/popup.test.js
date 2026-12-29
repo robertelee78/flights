@@ -63,13 +63,16 @@ function fixture() {
         },
         set: async records => {
           if (brokenStorage) throw new Error('storage unavailable');
+          const previous = Object.fromEntries(Object.keys(records).map(name => [name, state[name]]));
           Object.assign(state, structuredClone(records));
-          void onChanged.emit(records, 'local');
+          void onChanged.emit(Object.fromEntries(Object.keys(records).map(name =>
+            [name, { oldValue: previous[name], newValue: structuredClone(records[name]) }])), 'local');
         },
         remove: async name => {
           if (brokenStorage) throw new Error('storage unavailable');
+          const previous = state[name];
           delete state[name];
-          void onChanged.emit({ [name]: {} }, 'local');
+          void onChanged.emit({ [name]: { oldValue: previous, newValue: undefined } }, 'local');
         },
       },
       onChanged,
@@ -211,6 +214,18 @@ test('explicit revoke removes Safari permission and next opt-in uses a new UUID'
   assert.equal(await p.enroll(delta), 'enrolled');
   assert.equal(await p.current(delta), nonce2);
   assert.equal(f.retired.has(nonce1), true);
+});
+
+test('another extension context accepts an explicit re-enrollment after revocation', async () => {
+  const f = fixture();
+  const popup = await ready(f);
+  const background = await ready(f);
+  await popup.enroll(delta);
+  assert.equal(await popup.revoke(delta), 'revoked');
+  assert.equal(await background.current(delta), null);
+  assert.equal(await popup.enroll(delta), 'enrolled');
+  assert.equal(await background.current(delta), nonce2);
+  assert.equal(f.native.get(delta), nonce2);
 });
 
 test('Safari permission loss revokes enrollment and permission regrant never revives it', async () => {

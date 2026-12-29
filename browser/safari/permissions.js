@@ -146,7 +146,18 @@
       return Promise.all(pending);
     });
     api.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && [...SITES.keys()].some(site => Object.hasOwn(changes, key(site)))) notify();
+      if (area !== 'local') return;
+      let changed = false;
+      for (const site of SITES.keys()) {
+        const record = changes[key(site)];
+        if (!record) continue;
+        changed = true;
+        // A fresh explicit opt-in from another extension context (the popup)
+        // replaces a remembered Safari permission loss for this site. The old
+        // record was already retired with its nonce; nothing is revived.
+        if (record.newValue?.state === 'enrolled') lost.delete(site);
+      }
+      if (changed) notify();
     });
     // Startup reconciles native binding and Safari loss; it never requests permission.
     const initialized = Promise.all([...SITES.keys()].map(current));
