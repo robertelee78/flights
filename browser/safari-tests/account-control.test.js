@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createHash, webcrypto } = require('node:crypto');
+const { createHash } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 const script = new vm.Script(readFileSync(require.resolve('../safari/account-control.js'), 'utf8'));
@@ -138,7 +138,7 @@ function fixture({ site = delta, path, reference = syntheticReference, pending =
   for (const property of ['body', 'cookie', 'activeElement', 'forms', 'links', 'title']) {
     Object.defineProperty(document, property, { get: forbidden });
   }
-  const context = { location, window, document, TextEncoder, crypto: webcrypto,
+  const context = { location, window, document, TextEncoder,
     getComputedStyle: (element, pseudo) => pseudo ? { content: element.pseudoContent || 'none' } : element.style,
     console: { log: forbidden, error: forbidden, warn: forbidden }, fetch: forbidden };
   for (const property of ['localStorage', 'sessionStorage', 'browser', 'chrome', 'navigator']) {
@@ -146,8 +146,8 @@ function fixture({ site = delta, path, reference = syntheticReference, pending =
   }
   const run = async () => {
     const completion = script.runInNewContext(context);
-    assert.equal(typeof completion.then, 'function', 'Injected expression must complete with a Promise');
-    return JSON.parse(JSON.stringify(await completion));
+    assert.equal(typeof completion?.then, 'undefined', 'Injected expression must complete synchronously');
+    return JSON.parse(JSON.stringify(completion));
   };
   return { root, body, banner, label, value, extra, reads, location, window, document, context, run };
 }
@@ -158,6 +158,13 @@ function fingerprint(site, reference = syntheticReference) {
 function auth(f, tag = 'button', label = 'Sign in') {
   return f.body.append(new Element(tag, { 'aria-label': label }, '', [400, 0, 100, 40]));
 }
+test('different reference values hash differently', async () => {
+  const original = await fixture().run();
+  const changed = await fixture({ reference: changedReference }).run();
+  assert.equal(changed.status, 'observed');
+  assert.notEqual(changed.fingerprint, original.fingerprint);
+});
+
 function duplicate(f) {
   if (f.location.origin === delta) {
     const wrapper = f.body.append(new Element('div', { class: base }, '', [0, 200, 600, 60]));
@@ -167,13 +174,6 @@ function duplicate(f) {
   }
   return f.body.append(new Element('p', { 'data-testid': 'membership-number' },
     `Membership number: ${syntheticReference}`, [10, 200, 300, 24]));
-}
-function duringDigest(f, change) {
-  f.context.crypto = { subtle: { async digest(algorithm, bytes) {
-    const result = await webcrypto.subtle.digest(algorithm, bytes);
-    change();
-    return result;
-  } } };
 }
 
 test('self-contained injected expression returns only an origin and namespaced lowercase fingerprint', async () => {
@@ -329,43 +329,11 @@ test('does not discover references from page text, arbitrary fields, links, attr
   assert.deepEqual(await v.run(), { status: 'unavailable' });
 });
 
-test('rechecks origin, page, structure, authentication and reference after asynchronous hashing', async () => {
-  const changes = [
-    [f => { f.location.origin = virgin; }, 'off-origin'],
-    [f => { f.location.pathname = '/account'; }, 'unavailable'],
-    [f => { f.location.search = '?changed'; }, 'unavailable'],
-    [f => { f.value.text = changedReference; }, 'ambiguous'],
-    [f => { duplicate(f); }, 'ambiguous'],
-    [f => { auth(f); }, 'auth-required'],
-    [f => { f.value.hidden = true; }, 'unavailable'],
-    [f => { f.label.text = 'MILES AVAILABLE'; }, 'unavailable'],
-    [f => { const old = f.value; const next = new Element('span', old.attrs, old.text, [...old.rect]);
-      next.parentElement = f.banner; f.banner.children[1] = next; f.banner.childNodes[1] = next; }, 'ambiguous'],
-  ];
-  for (const [change, status] of changes) {
-    const f = fixture();
-    duringDigest(f, () => change(f));
-    const result = await f.run();
-    assert.equal(result.status, status, status);
-  }
-});
-
-test('hash failures and DOM errors remain sanitized; temporary encoded reference bytes are cleared', async () => {
-  for (const crypto of [undefined, {}, { subtle: { digest: async () => { throw new Error(syntheticReference); } } },
-    { subtle: { digest: async () => new ArrayBuffer(2) } }]) {
-    const f = fixture();
-    f.context.crypto = crypto;
-    assert.deepEqual(await f.run(), { status: 'unavailable' });
-  }
+test('hashing is synchronous without browser crypto and DOM errors remain sanitized', async () => {
+  const independent = fixture();
+  delete independent.context.TextEncoder;
+  assert.deepEqual(await independent.run(), { status: 'observed', site: delta, fingerprint: fingerprint(delta) });
   const f = fixture();
   f.value.getBoundingClientRect = () => { throw new Error(syntheticReference); };
   assert.deepEqual(await f.run(), { status: 'unavailable' });
-  const success = fixture();
-  let temporary;
-  success.context.crypto = { subtle: { digest: (algorithm, bytes) => {
-    temporary = bytes;
-    return webcrypto.subtle.digest(algorithm, bytes);
-  } } };
-  assert.equal((await success.run()).status, 'observed');
-  assert.ok(temporary.every(byte => byte === 0));
 });
