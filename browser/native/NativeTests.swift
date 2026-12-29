@@ -95,6 +95,8 @@ struct NativeTests {
         try check(access.preference(pref("enroll", replacement), profile: profile), "enrolled")
         try check(access.preference(pref("revoke", nonce), profile: profile), "revoked")
         try check(access.preference(pref("status", replacement), profile: profile), "enrolled")
+        try check(access.preference(pref("revoke", replacement), profile: other), "revoked")
+        try check(access.preference(pref("status", replacement), profile: profile), "denied")
         try access.revokeAll()
         try check(access.preference(pref("status", replacement), profile: profile), "denied")
         try check(access.preference(pref("enroll", replacement), profile: profile), "denied")

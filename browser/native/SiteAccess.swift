@@ -104,8 +104,10 @@ struct SiteAccess {
                 }
                 return "enrolled"
             case "revoke":
-                if current == requested { try revoke(site) }
-                else if current?.nonce != nonce { try retire(nonce, for: site) }
+                // A newer extension instance can still hold this enrollment's nonce;
+                // only the lineage that knows it may clear a changed-profile binding.
+                if let current, current.nonce != nonce { try retire(nonce, for: site) }
+                else { try revoke(site) }
                 return "revoked"
             case "status" where current == requested: return "enrolled"
             default: return "denied"
