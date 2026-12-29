@@ -135,7 +135,7 @@ struct SiteAccess {
             let url = path(airline, "request")
             if let active = try read(SiteRequest.self, url), active.deadline > now() { return "busy" }
             let request = SiteRequest(id: id, build: bridge.build, airline: airline, enrollment: enrollment,
-                                      operation: operation, deadline: now().addingTimeInterval(operation == .match || operation == .inspect ? 25 : 10))
+                                      operation: operation, deadline: now().addingTimeInterval(operation == .match || operation == .inspect ? 35 : 10))
             try JSONEncoder().encode(request).write(to: url, options: .atomic)
             return "pending"
         }

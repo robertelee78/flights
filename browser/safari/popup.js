@@ -31,7 +31,8 @@ function mountPopup(document, permissions, accounts) {
           matched: 'This is the remembered account.',
           mismatch: 'Different account. Nothing was replaced.',
           'auth-required': 'Finish signing in privately in Safari first.',
-          'off-origin': 'Use the matching airline search page in this tab.',
+          pending: 'Wait for the account page to finish loading, then try again.',
+          'off-origin': 'Open the matching airline account overview page in this tab.',
           ambiguous: 'More than one account reference is visible. Nothing saved.',
         })[result] || 'Could not verify a visible membership reference. Nothing saved.';
         return;

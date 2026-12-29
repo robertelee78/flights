@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A cold extension may attach after Safari reports no recipient. Its
         // startup handshake picks up this same probe without a second dispatch.
         SFSafariApplication.dispatchMessage(withName: "flight-bridge-check", toExtensionWithIdentifier: "com.flights.concierge.Extension", userInfo: ["id": id.uuidString], completionHandler: nil)
-        let timeout: TimeInterval = operation == .match || operation == .inspect ? 25 : 10
+        let timeout: TimeInterval = operation == .match || operation == .inspect ? 40 : 10
         withExtendedLifetime(watcher) { RunLoop.main.run(until: Date().addingTimeInterval(timeout)) }
         cleanup()
         print("no-extension-reply")

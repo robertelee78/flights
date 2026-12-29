@@ -2,32 +2,73 @@
  * No globals, messages, storage, network, navigation, or event handlers remain.
  * The caller must await the resolved value (Safari MV2 qualification required).
  *
- * UNQUALIFIED SITE CONTRACT, exercised ONLY with synthetic DOM fixtures:
- *   https://www.delta.com: / or /flightsearch/book-a-flight (optional final /)
- *     header button[aria-label="SkyMiles account"]
- *     direct, visible leaf spans: "SkyMiles number", then exactly 10 ASCII digits
- *   https://www.virginatlantic.com: /, /en-US or /en-US/
- *     header button[aria-label="Flying Club account"]
- *     direct, visible leaf spans: "Flying Club number", then exactly 10 ASCII digits
- * No query/fragment, frames, identity pages, expandable menus or other layouts.
- * These are conservative semantic contracts, NOT claims of actual site markup,
- * complete reference formats, or live support. A mismatch is unavailable; never
- * add speculative selector fallbacks or collect a page to discover a reference.
- * Authentication markers below are presence/visibility checks only. Neither
- * inputs, credential fields, links' targets nor dialog contents are read.
+ * LIVE OBSERVED SITE CONTRACT (Delta and Virgin Atlantic, 2026-12-29):
+ *   https://www.delta.com/myskymiles/overview
+ *     div.skymiles-medallion-banner__details__container__right__skymiles-wrapper
+ *       > span.…__title "SKYMILES #"
+ *       > span.…__subtitle exactly 10 ASCII digits
+ *   https://www.virginatlantic.com/flying-club/account/overview
+ *     p[data-testid="membership-number"] "Membership number:" + exactly 10 ASCII digits
+ * Search pages remain allowed only to report signed-out authentication markers.
+ * No query/fragment, frames, identity pages, expandable menus, hidden or partial
+ * references, speculative fallbacks or page discovery. Only the approved
+ * label/reference controls are read; digits leave only as a namespaced hash.
  */
 (async function observeAccountControl() {
   const unavailable = () => ({ status: 'unavailable' });
   const contracts = {
     'https://www.delta.com': {
-      paths: ['/', '/flightsearch/book-a-flight', '/flightsearch/book-a-flight/'],
-      control: 'button[aria-label="SkyMiles account"]',
-      label: 'SkyMiles number',
+      paths: ['/', '/flightsearch/book-a-flight', '/flightsearch/book-a-flight/', '/myskymiles/overview'],
+      referencePath: '/myskymiles/overview',
+      reference() {
+        const base = 'skymiles-medallion-banner__details__container__right__skymiles-wrapper';
+        const labels = [...document.querySelectorAll('span')].filter(el => hasClass(el, base + '__title'));
+        const matches = [];
+        let pending = 0;
+        for (const label of labels) {
+          if (!visible(label) || label.children.length !== 0) continue;
+          if (label.textContent.trim() !== 'SKYMILES #') continue;
+          if (!readableLeaf(label)) return unavailable();
+          const container = label.parentElement;
+          if (!container || container.tagName !== 'DIV' || !hasClass(container, base) ||
+              container.children.length !== 2 || !visible(container)) return unavailable();
+          const value = container.children[1];
+          if (container.children[0] !== label || value.tagName !== 'SPAN' || value.children.length !== 0 ||
+              !hasClass(value, base + '__subtitle')) return unavailable();
+          const raw = value.textContent.trim();
+          if (raw === '') { pending++; continue; }
+          if (!readableLeaf(value)) return unavailable();
+          matches.push({ label, reference: value, value: raw });
+        }
+        if (matches.length > 1 || (matches.length && pending)) return { status: 'ambiguous' };
+        if (matches.length === 1) {
+          if (!/^[0-9]{10}$/.test(matches[0].value)) return unavailable();
+          return matches[0];
+        }
+        if (pending) return { status: 'pending' };
+        return null;
+      },
     },
     'https://www.virginatlantic.com': {
-      paths: ['/', '/en-US', '/en-US/'],
-      control: 'button[aria-label="Flying Club account"]',
-      label: 'Flying Club number',
+      paths: ['/', '/en-US', '/en-US/', '/flying-club/account/overview'],
+      referencePath: '/flying-club/account/overview',
+      reference() {
+        const nodes = [...document.querySelectorAll('p[data-testid="membership-number"]')];
+        const matches = [];
+        let pending = 0;
+        for (const node of nodes) {
+          if (node.tagName !== 'P' || node.children.length !== 0 || !readableLeaf(node)) return unavailable();
+          const text = node.textContent.trim();
+          if (/^Membership number:\s*$/.test(text)) { pending++; continue; }
+          const match = /^Membership number:\s*([0-9]{10})$/.exec(text);
+          if (!match) return unavailable();
+          matches.push({ label: node, reference: node, value: match[1] });
+        }
+        if (matches.length > 1 || (matches.length && pending)) return { status: 'ambiguous' };
+        if (matches.length === 1) return matches[0];
+        if (pending) return { status: 'pending' };
+        return null;
+      },
     },
   };
   const authSelector = [
@@ -54,6 +95,9 @@
           !['interactive', 'complete'].includes(document.readyState)) return unavailable();
       return null;
     }
+    function hasClass(element, name) {
+      return (element.getAttribute('class') || '').split(/\s+/).includes(name);
+    }
 
     // Metadata only: never read ancestor text, body, inputs, or page HTML.
     function visible(element) {
@@ -74,7 +118,7 @@
     }
 
     function readableLeaf(element) {
-      if (element.tagName !== 'SPAN' || element.children.length !== 0 || !visible(element)) return false;
+      if (!['SPAN', 'P'].includes(element.tagName) || element.children.length !== 0 || !visible(element)) return false;
       const style = getComputedStyle(element);
       if (element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight ||
           Number.parseFloat(style.fontSize) <= 0 || style.color === 'transparent' ||
@@ -105,29 +149,15 @@
       if ([...document.querySelectorAll(authSelector)].some(visible)) return { status: 'auth-required' };
       // An unknown visible modal is unsupported, not evidence that signing in helps.
       if ([...document.querySelectorAll(overlaySelector)].some(visible)) return unavailable();
-      const headers = [...document.querySelectorAll('header')].filter(visible);
-      if (headers.length > 1) return { status: 'ambiguous' };
-      if (headers.length !== 1) return unavailable();
-      const controls = headers[0].querySelectorAll(contract.control);
-      if (controls.length > 1) return { status: 'ambiguous' };
-      if (controls.length !== 1) return unavailable();
-      const control = controls[0];
-      if (!visible(control) || control.disabled || control.getAttribute('aria-disabled') === 'true' ||
-          control.children.length !== 2 ||
-          [...control.childNodes].some(node => node.nodeType !== 1 &&
-            (node.nodeType !== 3 || node.nodeValue.trim() !== ''))) return unavailable();
-      const [label, reference] = control.children;
-      if (!readableLeaf(label) || !readableLeaf(reference)) return unavailable();
-      // Only these two approved leaf spans are read. Reject hidden nested text,
-      // masked/partial references, punctuation, grouping and alternate formats.
-      if (label.textContent.trim() !== contract.label) return unavailable();
-      const value = reference.textContent.trim();
-      if (!/^[0-9]{10}$/.test(value)) return unavailable();
-      return { control, label, reference, value };
+      if (location.pathname !== contract.referencePath) return unavailable();
+      const found = contract.reference();
+      if (!found) return unavailable();
+      if (found.status) return found;
+      return { status: 'found', label: found.label, reference: found.reference, value: found.value };
     }
 
     const first = snapshot();
-    if (first.status) return first;
+    if (first.status !== 'found') return first;
     if (typeof TextEncoder !== 'function' || typeof crypto === 'undefined' || !crypto.subtle) return unavailable();
     const bytes = new TextEncoder().encode(`flights:safari-account-control:v1\0${site}\0${first.value}`);
     let digest;
@@ -137,8 +167,8 @@
       bytes.fill(0);
     }
     const last = snapshot();
-    if (last.status) return last;
-    if (last.control !== first.control || last.label !== first.label || last.reference !== first.reference ||
+    if (last.status !== 'found') return last;
+    if (last.label !== first.label || last.reference !== first.reference ||
         last.value !== first.value) return { status: 'ambiguous' };
     const fingerprint = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
     if (!/^[0-9a-f]{64}$/.test(fingerprint)) return unavailable();

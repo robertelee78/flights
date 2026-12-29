@@ -14,7 +14,7 @@ function accountControls(tabs, permissions, transport) {
     if (!await current()) return denied;
     if (results?.length !== 1) return { action: 'unavailable-control' };
     const result = results[0];
-    if (['auth-required', 'ambiguous', 'off-origin'].includes(result?.status)) return { action: result.status };
+    if (['pending', 'auth-required', 'ambiguous', 'off-origin'].includes(result?.status)) return { action: result.status };
     if (result?.status !== 'observed' || result.site !== site || !/^[a-f0-9]{64}$/.test(result.fingerprint)) {
       return { action: 'unavailable-control' };
     }
@@ -33,12 +33,20 @@ function accountControls(tabs, permissions, transport) {
   async function match(id, site, nonce) {
     // Only wait for this newly created tab's navigation. Never enumerate tabs or
     // watch a login. Stop on a redirect, lost activation or revoked permission.
-    const end = performance.now() + 18000;
+    // A complete SPA page may still be mounting its account summary, so allow a
+    // bounded retry for both pending data and early unavailable controls.
+    const end = performance.now() + 25000;
+    let completeAt = null;
     while (performance.now() < end) {
       const tab = await tabs.get(id);
       if (tab?.id !== id || !tab.active || tab.incognito) return { action: 'off-origin' };
       if (tab.url && tab.url !== 'about:blank' && new URL(tab.url).origin !== site) return { action: 'off-origin' };
-      if (tab.status === 'complete' && tab.url !== 'about:blank') return observe(id, site, nonce);
+      if (tab.status === 'complete' && tab.url !== 'about:blank') {
+        if (completeAt === null) completeAt = performance.now();
+        const result = await observe(id, site, nonce);
+        if (result.action !== 'pending' &&
+            !(result.action === 'unavailable-control' && performance.now() - completeAt < 5000)) return result;
+      }
       await new Promise(resolve => setTimeout(resolve, 250));
     }
     return { action: 'unavailable-control' };

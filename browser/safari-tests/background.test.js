@@ -46,11 +46,13 @@ test('only a matching current permission opens a new, fixed search page', async 
 
 test('control qualification reports only visibility, not a match or fingerprint', async () => {
   const result = await dispatch(delta, {operation:'inspect'});
+  assert.deepEqual(result.tabs, [{url: `${delta}/myskymiles/overview`, active: true}]);
   assert.deepEqual(result.actions, ['resolve', 'claim', 'control-visible']);
 });
 
-test('account matching passes the observed fingerprint only on the claimed match reply', async () => {
+test('account matching opens the account overview and passes only the observed fingerprint', async () => {
   const result = await dispatch(delta, {operation:'match'});
+  assert.deepEqual(result.tabs, [{url: `${delta}/myskymiles/overview`, active: true}]);
   assert.deepEqual(result.actions, ['resolve', 'claim', 'observed']);
   assert.equal(result.replies.at(-1).fingerprint, 'b'.repeat(64));
 });

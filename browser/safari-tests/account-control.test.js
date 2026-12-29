@@ -6,11 +6,12 @@ const vm = require('node:vm');
 const script = new vm.Script(readFileSync(require.resolve('../safari/account-control.js'), 'utf8'));
 const delta = 'https://www.delta.com';
 const virgin = 'https://www.virginatlantic.com';
+const deltaPath = '/myskymiles/overview';
+const virginPath = '/flying-club/account/overview';
 // Entirely invented values and DOM; no captured airline pages or account data.
 const syntheticReference = '0000000042';
 const changedReference = '0000000043';
-const labels = new Map([[delta, ['SkyMiles account', 'SkyMiles number']],
-  [virgin, ['Flying Club account', 'Flying Club number']]]);
+const base = 'skymiles-medallion-banner__details__container__right__skymiles-wrapper';
 const defaults = { display: 'block', visibility: 'visible', opacity: '1', contentVisibility: 'visible',
   fontSize: '16px', color: 'rgb(0, 0, 0)', webkitTextFillColor: 'rgb(0, 0, 0)',
   webkitTextSecurity: 'none', webkitLineClamp: 'none', clipPath: 'none', clip: 'auto' };
@@ -45,13 +46,13 @@ class Element {
     return node.tagName === 'HTML';
   }
   get textContent() {
-    if (this.tagName !== 'SPAN') return forbidden();
+    if (!['SPAN', 'P'].includes(this.tagName)) return forbidden();
     return this.text;
   }
   get innerHTML() { return forbidden(); }
   get value() { return forbidden(); }
   getAttribute(name) {
-    if (!['aria-hidden', 'aria-disabled'].includes(name)) return forbidden();
+    if (!['aria-hidden', 'aria-disabled', 'class', 'data-testid'].includes(name)) return forbidden();
     return this.attrs[name] ?? null;
   }
   getBoundingClientRect() {
@@ -91,16 +92,25 @@ function matches(element, selector) {
     (!attr || Object.hasOwn(element.attrs, attr) && (value === undefined || element.attrs[attr] === value));
 }
 
-function fixture({ site = delta, path = '/', reference = syntheticReference } = {}) {
+function fixture({ site = delta, path, reference = syntheticReference, pending = false } = {}) {
   const root = new Element('html', {}, '', [0, 0, 800, 600]);
   const body = root.append(new Element('body', {}, '', [0, 0, 800, 600]));
-  const header = body.append(new Element('header'));
-  const [accountLabel, referenceLabel] = labels.get(site) || labels.get(delta);
-  const control = header.append(new Element('button', { 'aria-label': accountLabel }, '', [10, 10, 260, 35]));
-  const label = control.append(new Element('span', {}, referenceLabel, [15, 15, 110, 20]));
-  const value = control.append(new Element('span', {}, reference, [130, 15, 120, 20]));
+  let banner, label, value, extra;
+  if (site === delta) {
+    banner = body.append(new Element('div', { class: base }, '', [0, 0, 600, 80]));
+    label = banner.append(new Element('span', { class: base + '__title' }, 'SKYMILES #', [10, 10, 120, 20]));
+    value = banner.append(new Element('span', { class: base + '__subtitle' },
+      pending ? '' : reference, [140, 10, 120, 20]));
+    extra = body.append(new Element('div', { class: base }, '', [0, 90, 600, 80]));
+    extra.append(new Element('span', { class: base + '__title' }, 'MILES AVAILABLE', [10, 100, 150, 20]));
+    extra.append(new Element('span', { class: base + '__subtitle' }, '43,131', [170, 100, 100, 20]));
+  } else {
+    banner = body.append(new Element('p', { 'data-testid': 'membership-number' },
+      pending ? 'Membership number:' : `Membership number: ${reference}`, [10, 10, 300, 24]));
+    label = value = banner;
+  }
   const reads = [];
-  const location = { origin: site, pathname: path, search: '', hash: '' };
+  const location = { origin: site, pathname: path || (site === delta ? deltaPath : virginPath), search: '', hash: '' };
   Object.defineProperty(location, 'href', { get: forbidden });
   const window = { innerWidth: 800, innerHeight: 600 };
   window.top = window;
@@ -139,7 +149,7 @@ function fixture({ site = delta, path = '/', reference = syntheticReference } = 
     assert.equal(typeof completion.then, 'function', 'Injected expression must complete with a Promise');
     return JSON.parse(JSON.stringify(await completion));
   };
-  return { root, body, header, control, label, value, reads, location, window, document, context, run };
+  return { root, body, banner, label, value, extra, reads, location, window, document, context, run };
 }
 
 function fingerprint(site, reference = syntheticReference) {
@@ -149,10 +159,14 @@ function auth(f, tag = 'button', label = 'Sign in') {
   return f.body.append(new Element(tag, { 'aria-label': label }, '', [400, 0, 100, 40]));
 }
 function duplicate(f) {
-  const control = f.header.append(new Element('button', { ...f.control.attrs }, '', [10, 60, 260, 35]));
-  control.append(new Element('span', {}, f.label.text, [15, 65, 110, 20]));
-  control.append(new Element('span', {}, f.value.text, [130, 65, 120, 20]));
-  return control;
+  if (f.location.origin === delta) {
+    const wrapper = f.body.append(new Element('div', { class: base }, '', [0, 200, 600, 60]));
+    wrapper.append(new Element('span', { class: base + '__title' }, 'SKYMILES #', [10, 200, 120, 20]));
+    wrapper.append(new Element('span', { class: base + '__subtitle' }, syntheticReference, [140, 200, 120, 20]));
+    return wrapper;
+  }
+  return f.body.append(new Element('p', { 'data-testid': 'membership-number' },
+    `Membership number: ${syntheticReference}`, [10, 200, 300, 24]));
 }
 function duringDigest(f, change) {
   f.context.crypto = { subtle: { async digest(algorithm, bytes) {
@@ -163,8 +177,7 @@ function duringDigest(f, change) {
 }
 
 test('self-contained injected expression returns only an origin and namespaced lowercase fingerprint', async () => {
-  for (const [site, path] of [[delta, '/'], [delta, '/flightsearch/book-a-flight'],
-    [delta, '/flightsearch/book-a-flight/'], [virgin, '/'], [virgin, '/en-US'], [virgin, '/en-US/']]) {
+  for (const [site, path] of [[delta, deltaPath], [virgin, virginPath]]) {
     const result = await fixture({ site, path }).run();
     assert.deepEqual(result, { status: 'observed', site, fingerprint: fingerprint(site) });
     assert.match(result.fingerprint, /^[0-9a-f]{64}$/);
@@ -188,8 +201,7 @@ test('off-origin and unsupported pages stop before querying any DOM', async () =
       assert.deepEqual(f.reads, []);
     }
   }
-  const f = fixture({ site: virgin, path: '/flightsearch/book-a-flight' });
-  assert.deepEqual(await f.run(), { status: 'unavailable' });
+  assert.deepEqual(await fixture({ site: virgin, path: '/flightsearch/book-a-flight' }).run(), { status: 'unavailable' });
 });
 
 test('queries, fragments, frames, hidden or loading documents cannot qualify', async () => {
@@ -203,13 +215,13 @@ test('queries, fragments, frames, hidden or loading documents cannot qualify', a
   }
 });
 
-test('visible explicit authentication markers stop without reading form or link contents', async () => {
+test('visible explicit authentication markers stop without reading account references', async () => {
   for (const [tag, label] of [['button', 'Sign in'], ['button', 'Log in'], ['a', 'Sign in'], ['a', 'Log in'],
     ['form', 'Sign in'], ['form', 'Log in'], ['form', 'Verify your identity'],
     ['button', 'Log in, opens in new popup'], ['button', 'Open logged out menu']]) {
     const f = fixture();
-    const marker = auth(f, tag, label);
-    Object.defineProperty(marker, 'textContent', { get: forbidden });
+    f.value.text = 'not a reference yet';
+    auth(f, tag, label);
     assert.deepEqual(await f.run(), { status: 'auth-required' });
   }
   const f = fixture();
@@ -226,41 +238,63 @@ test('unknown visible dialogs stop as unsupported rather than claiming sign-in w
   }
 });
 
-test('requires a unique visible header and exactly one approved airline account button', async () => {
-  for (const change of [f => { f.header.hidden = true; }, f => { f.control.attrs['aria-label'] = 'Other account'; },
-    f => { f.control.disabled = true; }, f => { f.control.attrs['aria-disabled'] = 'true'; },
-    f => { f.label.text = 'Account number'; }, f => { f.label.text = 'Flying Club number'; },
-    f => { f.control.children.pop(); f.control.childNodes.pop(); }]) {
+test('requires exactly one approved live account reference structure per site', async () => {
+  for (const site of [delta, virgin]) {
+    const f = fixture({ site });
+    f.banner.hidden = true;
+    assert.deepEqual(await f.run(), { status: 'unavailable' });
+  }
+  for (const change of [f => { f.label.text = 'Account number'; }, f => { f.label.attrs.class = 'wrong'; },
+    f => { f.value.attrs.class = 'wrong'; }, f => { f.value.append(new Element('span', {}, 'x')); },
+    f => { f.label.append(new Element('span', {}, 'x')); }]) {
     const f = fixture();
     change(f);
     assert.deepEqual(await f.run(), { status: 'unavailable' });
   }
-  for (const change of [f => { duplicate(f); }, f => { duplicate(f).hidden = true; },
-    f => { f.body.append(new Element('header', {}, '', [400, 0, 100, 40])); }]) {
-    const f = fixture();
-    change(f);
-    assert.deepEqual(await f.run(), { status: 'ambiguous' });
-  }
-  const f = fixture();
-  f.body.append(new Element('header')).hidden = true;
-  assert.equal((await f.run()).status, 'observed');
+  const extraChild = fixture();
+  extraChild.banner.append(new Element('span', { class: base + '__subtitle' }, syntheticReference));
+  assert.deepEqual(await extraChild.run(), { status: 'unavailable' });
+
+  const duplicated = fixture();
+  duplicate(duplicated);
+  assert.deepEqual(await duplicated.run(), { status: 'ambiguous' });
+  const hiddenDuplicate = fixture();
+  duplicate(hiddenDuplicate).hidden = true;
+  assert.equal((await hiddenDuplicate.run()).status, 'observed');
+
+  const virginWrongAttr = fixture({ site: virgin });
+  virginWrongAttr.banner.attrs['data-testid'] = 'other';
+  assert.deepEqual(await virginWrongAttr.run(), { status: 'unavailable' });
+  const virginChild = fixture({ site: virgin });
+  virginChild.banner.append(new Element('span', {}, 'x'));
+  assert.deepEqual(await virginChild.run(), { status: 'unavailable' });
+  const virginDuplicate = fixture({ site: virgin });
+  duplicate(virginDuplicate);
+  assert.deepEqual(await virginDuplicate.run(), { status: 'ambiguous' });
 });
 
-test('rejects masked, incomplete, grouped, non-ASCII, absent and alternate reference formats', async () => {
-  for (const reference of ['', '000000042', '00000000042', '******0042', '••••••0042', '000 000 0042',
-    '0000000042 suffix', 'Synthetic person', '００００００００４２', '00000\n00042']) {
-    assert.deepEqual(await fixture({ reference }).run(), { status: 'unavailable' });
+test('incomplete accounts are pending, malformed references are unavailable and surrounding whitespace is ignored', async () => {
+  for (const site of [delta, virgin]) {
+    assert.deepEqual(await fixture({ site, pending: true }).run(), { status: 'pending' });
+    for (const reference of ['000000042', '00000000042', '******0042', '••••••0042', '000 000 0042',
+      '0000000042 suffix', 'Synthetic person', '００００００００４２', '00000\n00042']) {
+      assert.deepEqual(await fixture({ site, reference }).run(), { status: 'unavailable' });
+    }
   }
-  const f = fixture({ reference: `  ${syntheticReference}  ` });
-  f.label.text = '  SkyMiles number  ';
-  assert.equal((await f.run()).fingerprint, fingerprint(delta));
+  const spaced = fixture();
+  spaced.value.text = `  ${syntheticReference}  `;
+  spaced.label.text = '  SKYMILES #  ';
+  assert.equal((await spaced.run()).fingerprint, fingerprint(delta));
+  const virginSpaced = fixture({ site: virgin });
+  virginSpaced.value.text = `  Membership number:   ${syntheticReference}  `;
+  assert.equal((await virginSpaced.run()).fingerprint, fingerprint(virgin));
 });
 
 test('rejects hidden, clipped, masked, disabled, offscreen, occluded or nested reference text', async () => {
-  for (const change of [f => { f.value.hidden = true; }, f => { f.header.inert = true; },
-    f => { f.header.attrs['aria-hidden'] = 'true'; }, f => { f.control.style.display = 'none'; },
-    f => { f.value.style.visibility = 'hidden'; }, f => { f.header.style.opacity = '0'; },
-    f => { f.header.style.opacity = '0.01'; }, f => { f.header.style.filter = 'opacity(0)'; },
+  for (const change of [f => { f.value.hidden = true; }, f => { f.banner.inert = true; },
+    f => { f.banner.attrs['aria-hidden'] = 'true'; }, f => { f.label.style.display = 'none'; },
+    f => { f.value.style.visibility = 'hidden'; }, f => { f.banner.style.opacity = '0'; },
+    f => { f.banner.style.opacity = '0.01'; }, f => { f.banner.style.filter = 'opacity(0)'; },
     f => { f.value.style.maskImage = 'linear-gradient(transparent, transparent)'; },
     f => { f.value.style.textIndent = '-10000px'; }, f => { f.value.pseudoContent = '"******0042"'; },
     f => { f.value.style.contentVisibility = 'hidden'; }, f => { f.value.style.webkitTextSecurity = 'disc'; },
@@ -271,13 +305,14 @@ test('rejects hidden, clipped, masked, disabled, offscreen, occluded or nested r
     f => { f.value.scrollHeight = f.value.clientHeight + 1; }, f => { f.value.rect[0] = -1; },
     f => { f.value.rect[2] = 0; }, f => { f.value.rect[0] = 790; },
     f => { f.value.append(new Element('span', {}, syntheticReference)); },
-    f => { f.body.append(new Element('section', {}, '', [130, 15, 120, 20])); },
-    f => { f.control.append(new Element('span', {}, changedReference)); },
-    f => { f.control.childNodes.push({ nodeType: 3, nodeValue: changedReference }); }]) {
+    f => { f.body.append(new Element('section', {}, '', [120, 0, 300, 60])); }]) {
     const f = fixture();
     change(f);
     assert.deepEqual(await f.run(), { status: 'unavailable' });
   }
+  const vf = fixture({ site: virgin });
+  vf.value.hidden = true;
+  assert.deepEqual(await vf.run(), { status: 'unavailable' });
 });
 
 test('does not discover references from page text, arbitrary fields, links, attributes or storage', async () => {
@@ -288,9 +323,13 @@ test('does not discover references from page text, arbitrary fields, links, attr
   f.body.append(new Element('span', { 'data-account': syntheticReference }, syntheticReference));
   f.body.append(new Element('input', { type: 'password' }));
   assert.deepEqual(await f.run(), { status: 'unavailable' });
+  const v = fixture({ site: virgin });
+  v.value.text = 'Membership number: unavailable';
+  v.body.append(new Element('p', { 'data-testid': 'other' }, `Membership number: ${syntheticReference}`));
+  assert.deepEqual(await v.run(), { status: 'unavailable' });
 });
 
-test('rechecks origin, page, control, authentication and reference after asynchronous hashing', async () => {
+test('rechecks origin, page, structure, authentication and reference after asynchronous hashing', async () => {
   const changes = [
     [f => { f.location.origin = virgin; }, 'off-origin'],
     [f => { f.location.pathname = '/account'; }, 'unavailable'],
@@ -298,14 +337,16 @@ test('rechecks origin, page, control, authentication and reference after asynchr
     [f => { f.value.text = changedReference; }, 'ambiguous'],
     [f => { duplicate(f); }, 'ambiguous'],
     [f => { auth(f); }, 'auth-required'],
-    [f => { f.control.hidden = true; }, 'unavailable'],
-    [f => { const old = f.value; const next = new Element('span', {}, old.text, [...old.rect]);
-      next.parentElement = f.control; f.control.children[1] = next; f.control.childNodes[1] = next; }, 'ambiguous'],
+    [f => { f.value.hidden = true; }, 'unavailable'],
+    [f => { f.label.text = 'MILES AVAILABLE'; }, 'unavailable'],
+    [f => { const old = f.value; const next = new Element('span', old.attrs, old.text, [...old.rect]);
+      next.parentElement = f.banner; f.banner.children[1] = next; f.banner.childNodes[1] = next; }, 'ambiguous'],
   ];
   for (const [change, status] of changes) {
     const f = fixture();
     duringDigest(f, () => change(f));
-    assert.deepEqual(await f.run(), { status });
+    const result = await f.run();
+    assert.equal(result.status, status, status);
   }
 });
 

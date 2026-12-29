@@ -310,7 +310,7 @@ def operator(root, receipt, action, site):
         raise manager.Refusal('Use flights safari {status,open,match} {delta,virgin}.')
     app = app_path(root, receipt)
     flag, expected = commands[action]
-    result = _command([app / 'Contents/MacOS/Flights', flag, site])
+    result = _command([app / 'Contents/MacOS/Flights', flag, site], timeout=45 if action == 'match' else 30)
     status = result.stdout.strip()
     codes = {'enrolled': 0, 'opened': 0, 'matched': 0, 'not-enrolled': 2, 'permission-missing': 2, 'busy': 2,
              'unbound': 2, 'mismatch': 2, 'auth-required': 2, 'ambiguous': 2, 'off-origin': 2, 'unavailable-control': 2,

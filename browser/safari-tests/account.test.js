@@ -14,7 +14,7 @@ function fixture() {
       assert.deepEqual(options, {file: 'account-control.js', runAt: 'document_idle'});
       state.reads.push(id);
       state.after?.();
-      return [state.observation];
+      return [state.sequence ? state.sequence.shift() : state.observation];
     },
   };
   state.control = accountControls(tabs, {sites: new Set([site]), current: async () => state.nonce}, {
@@ -29,6 +29,17 @@ test('one local action binds only the expected account fingerprint; match does n
   assert.deepEqual(s.messages, [{action:'remember', site, nonce:'confirmed', fingerprint}]);
   assert.deepEqual(await s.control.match(12, site, s.nonce), {action: 'observed', fingerprint});
   assert.equal(s.messages.length, 1);
+});
+
+test('a pending account page is retried until the reference loads, and remember never binds pending', async () => {
+  const s = fixture();
+  s.sequence = [{status: 'pending'}, {site, status: 'observed', fingerprint}];
+  assert.deepEqual(await s.control.match(12, site, s.nonce), {action: 'observed', fingerprint});
+  assert.deepEqual(s.reads, [12, 12]);
+  const pending = fixture();
+  pending.observation = {status: 'pending'};
+  assert.equal(await pending.control.remember(site), 'pending');
+  assert.deepEqual(pending.messages, []);
 });
 
 test('off-origin, inactive, private or replaced tabs and withdrawn access stop the read', async () => {

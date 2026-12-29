@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Flights",
-  "version": "0.2.0.30",
+  "version": "0.2.0.31",
   "description": "Open airline search pages and optionally match the intended account on this Mac.",
   "permissions": ["nativeMessaging", "storage"],
   "optional_permissions": ["https://www.delta.com/*", "https://www.virginatlantic.com/*"],
