@@ -63,7 +63,14 @@ class Element {
     return false;
   }
   querySelectorAll(selector) {
-    const selectors = selector.split(', ');
+    const selectors = [];
+    let current = '', quoted = false;
+    for (const char of selector) {
+      if (char === '"') quoted = !quoted;
+      if (char === ',' && !quoted) { selectors.push(current.trim()); current = ''; }
+      else current += char;
+    }
+    selectors.push(current.trim());
     const result = [];
     function visit(node) {
       for (const child of node.children) {
@@ -198,7 +205,8 @@ test('queries, fragments, frames, hidden or loading documents cannot qualify', a
 
 test('visible explicit authentication markers stop without reading form or link contents', async () => {
   for (const [tag, label] of [['button', 'Sign in'], ['button', 'Log in'], ['a', 'Sign in'], ['a', 'Log in'],
-    ['form', 'Sign in'], ['form', 'Log in'], ['form', 'Verify your identity']]) {
+    ['form', 'Sign in'], ['form', 'Log in'], ['form', 'Verify your identity'],
+    ['button', 'Log in, opens in new popup'], ['button', 'Open logged out menu']]) {
     const f = fixture();
     const marker = auth(f, tag, label);
     Object.defineProperty(marker, 'textContent', { get: forbidden });

@@ -35,6 +35,7 @@
     'a[aria-label="Sign in"]', 'a[aria-label="Log in"]',
     'form[aria-label="Sign in"]', 'form[aria-label="Log in"]',
     'form[aria-label="Verify your identity"]',
+    'button[aria-label="Log in, opens in new popup"]', 'button[aria-label="Open logged out menu"]',
   ].join(', ');
   const overlaySelector = 'dialog[open], [role="dialog"], [aria-modal="true"], iframe';
 
