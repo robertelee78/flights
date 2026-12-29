@@ -1,5 +1,5 @@
 // Only the signed containing application can issue requests on this port.
-// No content script, page listener, browser history or unrelated tab access.
+// No persistent content script, browser history or unrelated tab access.
 (() => {
   const host = 'com.flights.concierge';
   const pages = new Map([
@@ -14,11 +14,18 @@
     const nonce = await flightPermissions.current(request.site);
     if (!nonce) return send({ action: 'unavailable', id });
     const claim = await send({ action: 'claim', id, nonce });
-    if (claim?.status !== 'open' || claim.site !== request.site) return;
+    if (!['open', 'inspect', 'match'].includes(claim?.status) || claim.site !== request.site) return;
     if (await flightPermissions.current(request.site) !== nonce) return send({ action: 'failed', id, nonce });
     let tab;
     try {
       tab = await browser.tabs.create({ url: pages.get(request.site), active: true });
+      if (claim.status !== 'open') {
+        const result = await flightAccounts.match(tab.id, request.site, nonce);
+        if (claim.status === 'inspect') {
+          return send({ action: result.action === 'observed' ? 'control-visible' : result.action, id, nonce });
+        }
+        return send({ ...result, id, nonce });
+      }
     } catch {
       return send({ action: 'failed', id, nonce });
     }

@@ -20,7 +20,9 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             return try access.route(input, profile: profile)
         case "enroll", "revoke", "status":
             return ["status": try access.preference(input, profile: profile)]
-        case "claim", "unavailable", "opened", "failed":
+        case "remember":
+            return ["status": try access.remember(input, profile: profile)]
+        case "claim", "unavailable", "opened", "failed", "observed", "control-visible", "auth-required", "ambiguous", "off-origin", "unavailable-control":
             return try access.route(input, profile: profile)
         default: return ["status": "denied"]
         }

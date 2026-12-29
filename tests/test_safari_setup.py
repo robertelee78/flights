@@ -268,6 +268,17 @@ class SafariSetup(unittest.TestCase):
                     self.assertNotIn('opened', output.getvalue())
                     self.assertIn('unconfirmed', output.getvalue())
 
+    def test_match_never_reports_site_enrollment_or_tab_creation_as_an_account_match(self):
+        receipt = self.install()
+        for status, code, expected in [('enrolled', 0, 1), ('opened', 0, 1), ('matched', 0, 0),
+                                       ('mismatch', 2, 2), ('unbound', 2, 2), ('auth-required', 2, 2),
+                                       ('ambiguous', 2, 2), ('unavailable-control', 2, 2), ('off-origin', 2, 2)]:
+            with self.subTest(status=status), contextlib.redirect_stdout(io.StringIO()) as output:
+                self.command.side_effect = lambda args, timeout=30: subprocess.CompletedProcess(args, code, status, '')
+                self.assertEqual(expected, safari.operator(self.root, receipt, 'match', 'delta'))
+                self.assertEqual(self.command.call_args.args[0][-2:], ['--match-account', 'delta'])
+                self.assertEqual(output.getvalue().strip(), 'Safari delta: ' + ('unconfirmed' if expected == 1 else status))
+
     def test_idle_check_matches_exact_app_executables_not_browser_data(self):
         self.idle_patch.stop()
         binary = self.app / 'Contents/PlugIns/Flights Extension.appex/Contents/MacOS/Flights Extension'

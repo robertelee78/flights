@@ -16,9 +16,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             checkBridge(requireProfile: args[0] == "--profile-check")
             return
         }
-        if args.first == "--site-status" || args.first == "--open-search" {
+        let operations: [String: SiteOperation] = ["--site-status": .status, "--open-search": .open,
+                                                   "--check-control": .inspect, "--match-account": .match]
+        if let flag = args.first, let operation = operations[flag] {
             guard args.count == 2, let airline = Airline(rawValue: args[1]) else { print("invalid-site"); exit(2) }
-            checkBridge(airline, openPage: args[0] == "--open-search")
+            checkBridge(airline, operation: operation)
             return
         }
         guard CommandLine.arguments.dropFirst() == ["--extension-status"] else {
@@ -40,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         exit(1)
     }
 
-    private static func checkBridge(_ airline: Airline? = nil, openPage: Bool = false, requireProfile: Bool = false) {
+    private static func checkBridge(_ airline: Airline? = nil, operation: SiteOperation = .status, requireProfile: Bool = false) {
         guard let bridge = Bridge.current() else { print("team-build-required"); exit(2) }
         let access = SiteAccess(bridge: bridge)
         let id = UUID()
@@ -50,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         do {
             if let airline {
-                let result = try access.begin(id, airline: airline, open: openPage)
+                let result = try access.begin(id, airline: airline, operation: operation)
                 guard result == "pending" else { print(result); exit(2) }
             }
             try bridge.begin(id, siteRequest: airline != nil)
@@ -69,8 +71,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 exit(2)
             }
             if airline == nil { print("connected"); exit(0) }
-            if result == (openPage ? "opened" : "enrolled") { print(openPage ? "opened" : "enrolled"); exit(0) }
-            if result == "permission-missing" { print("permission-missing"); exit(2) }
+            let expected: String
+            switch operation {
+            case .status: expected = "enrolled"
+            case .open: expected = "opened"
+            case .inspect: expected = "control-visible"
+            case .match: expected = "matched"
+            }
+            if result == expected { print(expected); exit(0) }
+            if let result, ["permission-missing", "unbound", "mismatch", "auth-required", "ambiguous", "off-origin", "unavailable-control"].contains(result) {
+                print(result)
+                exit(2)
+            }
             print("failed")
             exit(1)
         }
@@ -78,7 +90,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A cold extension may attach after Safari reports no recipient. Its
         // startup handshake picks up this same probe without a second dispatch.
         SFSafariApplication.dispatchMessage(withName: "flight-bridge-check", toExtensionWithIdentifier: "com.flights.concierge.Extension", userInfo: ["id": id.uuidString], completionHandler: nil)
-        withExtendedLifetime(watcher) { RunLoop.main.run(until: Date().addingTimeInterval(10)) }
+        let timeout: TimeInterval = operation == .match || operation == .inspect ? 25 : 10
+        withExtendedLifetime(watcher) { RunLoop.main.run(until: Date().addingTimeInterval(timeout)) }
         cleanup()
         print("no-extension-reply")
         exit(1)

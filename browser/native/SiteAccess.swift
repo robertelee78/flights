@@ -26,12 +26,16 @@ private struct Enrollment: Codable, Equatable {
     let nonce: UUID
 }
 
+enum SiteOperation: String, Codable {
+    case status, open, inspect, match
+}
+
 private struct SiteRequest: Codable {
     let id: UUID
     let build: String
     let airline: Airline
     let enrollment: Enrollment
-    let open: Bool
+    let operation: SiteOperation
     let deadline: Date
     var claimed = false
 }
@@ -76,6 +80,7 @@ struct SiteAccess {
         }
         try remove(path(airline, "enrollment"))
         try remove(path(airline, "request"))
+        try AccountMatch(directory: bridge.directory).remove(site: airline.origin)
     }
 
     func revokeAll() throws {
@@ -108,13 +113,27 @@ struct SiteAccess {
         }
     }
 
-    func begin(_ id: UUID, airline: Airline, open: Bool) throws -> String {
+    func remember(_ message: [String: Any], profile: BrowserProfile?) throws -> String {
+        guard message.count == 4, message["action"] as? String == "remember", let profile,
+              let site = Airline.allCases.first(where: { $0.origin == message["site"] as? String }),
+              let raw = message["nonce"] as? String, let nonce = UUID(uuidString: raw),
+              let fingerprint = message["fingerprint"] as? String else { return "denied" }
+        return try locked {
+            guard try read(Enrollment.self, path(site, "enrollment")) == Enrollment(profile: profile, nonce: nonce)
+                else { return "denied" }
+            if let active = try read(SiteRequest.self, path(site, "request")), active.deadline > now() { return "busy" }
+            return try AccountMatch(directory: bridge.directory).check(site: site.origin, nonce: nonce,
+                                                                     fingerprint: fingerprint, enroll: true)
+        }
+    }
+
+    func begin(_ id: UUID, airline: Airline, operation: SiteOperation) throws -> String {
         try locked {
             guard let enrollment = try read(Enrollment.self, path(airline, "enrollment")) else { return "not-enrolled" }
             let url = path(airline, "request")
             if let active = try read(SiteRequest.self, url), active.deadline > now() { return "busy" }
             let request = SiteRequest(id: id, build: bridge.build, airline: airline, enrollment: enrollment,
-                                      open: open, deadline: now().addingTimeInterval(10))
+                                      operation: operation, deadline: now().addingTimeInterval(operation == .match || operation == .inspect ? 25 : 10))
             try JSONEncoder().encode(request).write(to: url, options: .atomic)
             return "pending"
         }
@@ -147,14 +166,28 @@ struct SiteAccess {
                 case "unavailable" where !request.claimed && message.count == 2:
                     result = "permission-missing"
                 case "claim" where !request.claimed && message.count == 3 && nonce == request.enrollment.nonce:
-                    if request.open {
+                    if request.operation == .status {
+                        result = "enrolled"
+                    } else if request.operation == .match,
+                              try !AccountMatch(directory: bridge.directory).isBound(site: airline.origin, nonce: request.enrollment.nonce) {
+                        result = "unbound"
+                    } else {
                         request.claimed = true
                         try JSONEncoder().encode(request).write(to: url, options: .atomic)
-                        return ["status": "open", "site": airline.origin]
+                        return ["status": request.operation.rawValue, "site": airline.origin]
                     }
-                    result = "enrolled"
-                case "opened", "failed":
+                case "observed":
+                    guard request.claimed, request.operation == .match, message.count == 4,
+                          nonce == request.enrollment.nonce, let fingerprint = message["fingerprint"] as? String else { return denied }
+                    result = try AccountMatch(directory: bridge.directory).check(site: airline.origin,
+                        nonce: request.enrollment.nonce, fingerprint: fingerprint, enroll: false)
+                case "opened", "failed", "control-visible", "auth-required", "ambiguous", "off-origin", "unavailable-control":
                     guard request.claimed, message.count == 3, nonce == request.enrollment.nonce else { return denied }
+                    if action != "failed" {
+                        if request.operation == .open && action != "opened" { return denied }
+                        if request.operation != .open && action == "opened" { return denied }
+                        if request.operation != .inspect && action == "control-visible" { return denied }
+                    }
                     result = action
                 default: return denied
                 }

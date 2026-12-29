@@ -392,7 +392,7 @@ function popupDocument() {
   function element(tagName) {
     const handlers = new Map();
     return {
-      tagName, children: [], textContent: '', disabled: false,
+      tagName, children: [], textContent: '', disabled: false, hidden: false,
       append(...children) { this.children.push(...children); },
       setAttribute() {},
       addEventListener(type, handler) { handlers.set(type, handler); },
@@ -427,4 +427,26 @@ test('popup opens without a prompt and ignores untrusted clicks; explicit button
   assert.equal(enable.disabled, false);
   assert.equal(await p.current(delta), null);
   assert.match(document.status.textContent, /does not sign you out/);
+});
+
+test('popup hides account remembering until enrollment and reports only local status', async () => {
+  const f = fixture();
+  const p = await ready(f);
+  const document = popupDocument();
+  const remembered = [];
+  const accounts = { remember: async site => { remembered.push(site); return 'mismatch'; } };
+  await mountPopup(document, p, accounts);
+  const deltaRow = document.sites.children[0];
+  const remember = deltaRow.children[5];
+  assert.equal(remember.hidden, true);
+  await deltaRow.children[3].click(true);
+  assert.equal(remember.hidden, false);
+  assert.equal(document.sites.children[1].children[5].hidden, true);
+  await remember.click(false);
+  assert.deepEqual(remembered, []);
+  await remember.click(true);
+  assert.deepEqual(remembered, [delta]);
+  assert.match(document.status.textContent, /Different account\. Nothing was replaced/);
+  assert.equal(remember.disabled, false);
+  assert.equal(remember.hidden, false);
 });

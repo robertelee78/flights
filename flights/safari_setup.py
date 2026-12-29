@@ -304,17 +304,18 @@ def remove(root, receipt):
 
 
 def operator(root, receipt, action, site):
-    if action not in ('status', 'open') or site not in ('delta', 'virgin'):
-        raise manager.Refusal('Use flights safari {status,open} {delta,virgin}.')
+    commands = {'status': ('--site-status', 'enrolled'), 'open': ('--open-search', 'opened'),
+                'match': ('--match-account', 'matched')}
+    if action not in commands or site not in ('delta', 'virgin'):
+        raise manager.Refusal('Use flights safari {status,open,match} {delta,virgin}.')
     app = app_path(root, receipt)
-    # The explicit operator command and existing enrollment authorize only a
-    # fixed search page, not account reads, fare qualification or a purchase.
-    result = _command([app / 'Contents/MacOS/Flights', '--site-status' if action == 'status' else '--open-search', site])
+    flag, expected = commands[action]
+    result = _command([app / 'Contents/MacOS/Flights', flag, site])
     status = result.stdout.strip()
-    codes = {'enrolled': 0, 'opened': 0, 'not-enrolled': 2, 'permission-missing': 2, 'busy': 2,
+    codes = {'enrolled': 0, 'opened': 0, 'matched': 0, 'not-enrolled': 2, 'permission-missing': 2, 'busy': 2,
+             'unbound': 2, 'mismatch': 2, 'auth-required': 2, 'ambiguous': 2, 'off-origin': 2, 'unavailable-control': 2,
              'denied': 2, 'team-build-required': 2, 'failed': 1, 'unknown': 1, 'no-extension-reply': 1,
              'unconfirmed': 1, 'bridge-storage-unavailable': 1, 'bridge-watch-unavailable': 1}
-    expected = 'enrolled' if action == 'status' else 'opened'
     if (status not in codes or result.returncode != codes[status]
             or (codes[status] == 0 and status != expected)):
         status = 'unconfirmed'

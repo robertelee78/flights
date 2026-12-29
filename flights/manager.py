@@ -457,7 +457,7 @@ def main(argv):
                     raise Refusal('Safari build failed; inspect Xcode locally. Signing output is withheld.')
                 print('Built:', output / PRODUCT)
                 return 0
-        elif len(argv) == 3 and argv[0] == 'safari' and argv[1] in ('status', 'open') and argv[2] in ('delta', 'virgin'):
+        elif len(argv) == 3 and argv[0] == 'safari' and argv[1] in ('status', 'open', 'match') and argv[2] in ('delta', 'virgin'):
             return controlled_safari(argv[1], argv[2])
         elif argv == ['browser']:
             return controlled_browser()
@@ -466,7 +466,7 @@ def main(argv):
         elif argv in ([], ['help'], ['--help']):
             print('Usage: flights version | update [--check] [--no-guidance] [--verbose] | help\n'
                   '       flights status [--json] | doctor [--json] | setup COMPONENT | uninstall\n'
-                  '       flights safari build OUTPUT_DIRECTORY | safari {status,open} {delta,virgin}\n'
+                  '       flights safari build OUTPUT_DIRECTORY | safari {status,open,match} {delta,virgin}\n'
                   '       flights local < request.json | session | browser | preferences {view,apply,correct,revoke,forget}\n'
                   '       flights capabilities [status|disable|enable] [--site SITE] [--json] | tick')
         elif argv[0] in ('status', 'doctor', 'setup', 'uninstall'):

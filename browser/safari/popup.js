@@ -1,5 +1,4 @@
-/* User-level site opt-in only. This popup never reads a Safari tab or account. */
-function mountPopup(document, permissions) {
+function mountPopup(document, permissions, accounts) {
   const status = document.getElementById('status');
   const sites = document.getElementById('sites');
   const controls = [];
@@ -16,13 +15,27 @@ function mountPopup(document, permissions) {
       row.enable.disabled = busy || Boolean(values[index]);
       // Revoke remains available even when a native check fails or Safari has only a site grant.
       row.revoke.disabled = busy;
+      row.remember.hidden = !values[index];
+      row.remember.disabled = busy || !values[index];
     });
   }
   async function run(event, site, action) {
     if (!event.isTrusted || busy) return;
     busy = true;
-    for (const row of controls) { row.enable.disabled = true; row.revoke.disabled = true; }
+    for (const row of controls) { row.enable.disabled = true; row.revoke.disabled = true; row.remember.disabled = true; }
     try {
+      if (action === 'remember') {
+        const result = await accounts.remember(site);
+        status.textContent = ({
+          bound: 'Account remembered on this Mac.',
+          matched: 'This is the remembered account.',
+          mismatch: 'Different account. Nothing was replaced.',
+          'auth-required': 'Finish signing in privately in Safari first.',
+          'off-origin': 'Use the matching airline search page in this tab.',
+          ambiguous: 'More than one account reference is visible. Nothing saved.',
+        })[result] || 'Could not verify a visible membership reference. Nothing saved.';
+        return;
+      }
       // enroll invokes Safari's permission prompt before any await, preserving the user gesture.
       const result = await permissions[action](site);
       status.textContent = result === 'enrolled'
@@ -48,12 +61,15 @@ function mountPopup(document, permissions) {
     const revoke = document.createElement('button'); revoke.type = 'button'; revoke.textContent = `Revoke ${name}`; revoke.disabled = true;
     enable.addEventListener('click', event => run(event, site, 'enroll'));
     revoke.addEventListener('click', event => run(event, site, 'revoke'));
-    controls.push({ site, label, enable, revoke });
-    section.append(title, origin, label, enable, revoke);
+    const remember = document.createElement('button');
+    remember.type = 'button'; remember.textContent = 'Remember account'; remember.hidden = true;
+    remember.addEventListener('click', event => run(event, site, 'remember'));
+    controls.push({ site, label, enable, revoke, remember });
+    section.append(title, origin, label, enable, revoke, remember);
     sites.append(section);
   }
   permissions.subscribe(() => { void refresh(); });
   return refresh();
 }
 if (typeof module !== 'undefined') module.exports = { mountPopup };
-if (typeof document !== 'undefined') void mountPopup(document, globalThis.flightPermissions);
+if (typeof document !== 'undefined') void mountPopup(document, globalThis.flightPermissions, globalThis.flightAccounts);

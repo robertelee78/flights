@@ -29,20 +29,42 @@ struct NativeTests {
         func pref(_ action: String, _ value: String, _ site: Airline = .delta) -> [String: String] {
             ["action": action, "site": site.origin, "nonce": value]
         }
-        try check(access.begin(UUID(), airline: .delta, open: true), "not-enrolled")
+        let fingerprint = String(repeating: "a", count: 64)
+        func remember(_ value: String = nonce, site: Airline = .delta) -> [String: Any] {
+            ["action": "remember", "site": site.origin, "nonce": value, "fingerprint": fingerprint]
+        }
+        try check(access.begin(UUID(), airline: .delta, operation: .open), "not-enrolled")
+        try check(access.remember(remember(), profile: profile), "denied")
         try check(access.preference(pref("enroll", nonce), profile: nil), "denied")
         try check(access.preference(pref("enroll", nonce), profile: profile), "enrolled")
+        try check(access.remember(remember(), profile: nil), "denied")
+        try check(access.remember(remember(), profile: other), "denied")
+        try check(access.remember(remember(UUID().uuidString), profile: profile), "denied")
+        try check(access.remember(remember(), profile: named), "denied")
+        try check(access.remember(["action": "remember", "site": Airline.delta.origin, "nonce": nonce], profile: profile), "denied")
+        try check(access.remember(remember(site: .virgin), profile: profile), "denied")
+        let busy = UUID()
+        try check(access.begin(busy, airline: .delta, operation: .status), "pending")
+        try check(access.remember(remember(), profile: profile), "busy")
+        try access.cancel(busy, airline: .delta)
         try check(access.preference(pref("status", nonce), profile: other), "denied")
         try check(access.preference(pref("status", nonce), profile: named), "denied")
         try check(access.preference(pref("enroll", nonce), profile: other), "denied")
-        try check(access.begin(UUID(), airline: .virgin, open: false), "not-enrolled")
+        try check(access.begin(UUID(), airline: .virgin, operation: .status), "not-enrolled")
+        let unbound = UUID()
+        try bridge.begin(unbound, siteRequest: true)
+        try check(access.begin(unbound, airline: .delta, operation: .match), "pending")
+        let claim = ["action": "claim", "id": unbound.uuidString, "nonce": nonce]
+        try check(access.route(claim, profile: profile)["status"], "answered")
+        try check(String(contentsOf: bridge.file(unbound, "result"), encoding: .utf8), "unbound")
+        bridge.clear(unbound)
         for open in [false, true, true] {
             let request = UUID()
             try bridge.begin(request, siteRequest: true)
             precondition(bridge.pendingChecks().isEmpty && !bridge.isCheck(request))
             let restarted = SiteAccess(bridge: bridge, now: { time })
-            try check(restarted.begin(request, airline: .delta, open: open), "pending")
-            try check(access.begin(UUID(), airline: .delta, open: true), "busy")
+            try check(restarted.begin(request, airline: .delta, operation: open ? .open : .status), "pending")
+            try check(access.begin(UUID(), airline: .delta, operation: .open), "busy")
             let resolve = ["action": "resolve", "id": request.uuidString]
             try check(access.route(resolve, profile: other)["status"], "denied")
             try check(SiteAccess(bridge: stale).route(resolve, profile: profile)["status"], "denied")
@@ -58,14 +80,14 @@ struct NativeTests {
             try check(String(contentsOf: bridge.file(request, "result"), encoding: .utf8), open ? "opened" : "enrolled")
             bridge.clear(request)
         }
-        try check(access.begin(id, airline: .delta, open: true), "pending")
+        try check(access.begin(id, airline: .delta, operation: .open), "pending")
         time.addTimeInterval(11)
         let resolve = ["action": "resolve", "id": id.uuidString]
         try check(access.route(resolve, profile: profile)["status"], "denied")
-        try check(access.begin(id, airline: .delta, open: true), "pending")
+        try check(access.begin(id, airline: .delta, operation: .open), "pending")
         try access.cancel(id, airline: .delta)
         try check(access.route(resolve, profile: profile)["status"], "denied")
-        try check(access.begin(id, airline: .delta, open: true), "pending")
+        try check(access.begin(id, airline: .delta, operation: .open), "pending")
         try check(access.preference(pref("revoke", nonce), profile: profile), "revoked")
         try check(access.route(resolve, profile: profile)["status"], "denied")
         try check(access.preference(pref("enroll", nonce), profile: profile), "denied")
