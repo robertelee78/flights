@@ -96,9 +96,12 @@ struct SiteAccess {
             let current = try read(Enrollment.self, file)
             let requested = Enrollment(profile: profile, nonce: nonce)
             switch action {
-            case "enroll" where current == nil || current?.profile == profile:
+            case "enroll":
                 guard try read(Set<UUID>.self, path(site, "retired"))?.contains(nonce) != true else { return "denied" }
                 if current != requested {
+                    // A fresh user gesture may re-enroll a replaced extension instance,
+                    // but an existing nonce is never transferred across profiles.
+                    if let current, current.nonce == nonce { return "denied" }
                     try revoke(site)
                     try JSONEncoder().encode(requested).write(to: file, options: .atomic)
                 }

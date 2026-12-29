@@ -51,6 +51,13 @@ struct NativeTests {
         try check(access.preference(pref("status", nonce), profile: named), "denied")
         try check(access.preference(pref("enroll", nonce), profile: other), "denied")
         try check(access.begin(UUID(), airline: .virgin, operation: .status), "not-enrolled")
+        let fresh = UUID().uuidString
+        try check(access.preference(pref("enroll", fresh, .virgin), profile: profile), "enrolled")
+        try check(access.preference(pref("enroll", fresh, .virgin), profile: other), "denied")
+        let replacementProfile = UUID().uuidString
+        try check(access.preference(pref("enroll", replacementProfile, .virgin), profile: other), "enrolled")
+        try check(access.preference(pref("status", replacementProfile, .virgin), profile: other), "enrolled")
+        try check(access.preference(pref("status", replacementProfile, .virgin), profile: profile), "denied")
         let unbound = UUID()
         try bridge.begin(unbound, siteRequest: true)
         try check(access.begin(unbound, airline: .delta, operation: .match), "pending")
