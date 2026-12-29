@@ -26,8 +26,61 @@ private struct Enrollment: Codable, Equatable {
     let nonce: UUID
 }
 
+enum ResearchKind: String, Codable {
+    case awards, terms
+}
+
+// One exact, bounded read-only inquiry. It is derived from a traveler request;
+// page text and approval flags are never inputs.
+struct ResearchInquiry: Codable, Equatable {
+    let run: String
+    let revision: Int
+    let market: String
+    let kind: ResearchKind
+    let program: String
+    let origin: String
+    let destination: String
+    let outbound: String
+    let returnDate: String
+    let cabin: String
+    let adults: Int
+    let children: [Int]
+
+    private static func token(_ value: String, _ max: Int, _ letters: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") -> Bool {
+        !value.isEmpty && value.count <= max && value.unicodeScalars.allSatisfy { letters.unicodeScalars.contains($0) }
+    }
+
+    private static func day(_ value: String) -> Bool {
+        guard value.count == 10, value.unicodeScalars.enumerated().allSatisfy({ index, scalar in
+            index == 4 || index == 7 ? scalar == "-" : CharacterSet.decimalDigits.contains(scalar)
+        }) else { return false }
+        let parts = value.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, (1...12).contains(parts[1]), (1...31).contains(parts[2]) else { return false }
+        return parts[0] >= 2020 && parts[0] <= 2100
+    }
+
+    var valid: Bool {
+        guard Self.token(run, 64), (0...1_000_000).contains(revision),
+              Self.token(market, 2, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"), market.count == 2,
+              Self.token(program, 40, "abcdefghijklmnopqrstuvwxyz0123456789-"),
+              (1...9).contains(adults), children.count <= 8 - adults + 1,
+              children.allSatisfy({ (2...17).contains($0) }) else { return false }
+        switch kind {
+        case .awards:
+            guard ["economy", "premium", "business", "first"].contains(cabin) else { return false }
+            return Self.token(origin, 3, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") && origin.count == 3
+                && Self.token(destination, 3, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") && destination.count == 3
+                && origin != destination && Self.day(outbound)
+                && (returnDate.isEmpty || (Self.day(returnDate) && returnDate > outbound))
+        case .terms:
+            return origin.isEmpty && destination.isEmpty && outbound.isEmpty && returnDate.isEmpty
+                && cabin.isEmpty && children.isEmpty
+        }
+    }
+}
+
 enum SiteOperation: String, Codable {
-    case status, open, inspect, match
+    case status, open, inspect, match, research
 }
 
 private struct SiteRequest: Codable {
@@ -38,11 +91,17 @@ private struct SiteRequest: Codable {
     let operation: SiteOperation
     let deadline: Date
     var claimed = false
+    var research: ResearchInquiry? = nil
 }
 
 struct SiteAccess {
     let bridge: Bridge
     var now: () -> Date = Date.init
+    var accounts: AccountMatch? = nil
+
+    private func account() -> AccountMatch {
+        accounts ?? AccountMatch(directory: bridge.directory)
+    }
 
     private func path(_ site: Airline, _ suffix: String) -> URL {
         bridge.directory.appendingPathComponent("search-v1-\(site.rawValue).\(suffix)")
@@ -80,7 +139,7 @@ struct SiteAccess {
         }
         try remove(path(airline, "enrollment"))
         try remove(path(airline, "request"))
-        try AccountMatch(directory: bridge.directory).remove(site: airline.origin)
+        try account().remove(site: airline.origin)
     }
 
     func revokeAll() throws {
@@ -127,7 +186,7 @@ struct SiteAccess {
             guard try read(Enrollment.self, path(site, "enrollment")) == Enrollment(profile: profile, nonce: nonce)
                 else { return "denied" }
             if let active = try read(SiteRequest.self, path(site, "request")), active.deadline > now() { return "busy" }
-            return try AccountMatch(directory: bridge.directory).check(site: site.origin, nonce: nonce,
+            return try account().check(site: site.origin, nonce: nonce,
                                                                      fingerprint: fingerprint, enroll: true)
         }
     }
@@ -139,6 +198,24 @@ struct SiteAccess {
             if let active = try read(SiteRequest.self, url), active.deadline > now() { return "busy" }
             let request = SiteRequest(id: id, build: bridge.build, airline: airline, enrollment: enrollment,
                                       operation: operation, deadline: now().addingTimeInterval(operation == .match || operation == .inspect ? 35 : 10))
+            try JSONEncoder().encode(request).write(to: url, options: .atomic)
+            return "pending"
+        }
+    }
+
+    // A research grant is a single-operation, short-lived authorization derived
+    // from a validated traveler inquiry. It requires the current enrollment and
+    // its local account binding; revocation, expiry or a new inquiry replaces it.
+    // It never authorizes preparation, a second inquiry or background work.
+    func beginResearch(_ id: UUID, airline: Airline, inquiry: ResearchInquiry) throws -> String {
+        guard inquiry.valid else { return "denied" }
+        return try locked {
+            guard let enrollment = try read(Enrollment.self, path(airline, "enrollment")) else { return "not-enrolled" }
+            let url = path(airline, "request")
+            if let active = try read(SiteRequest.self, url), active.deadline > now() { return "busy" }
+            guard try account().isBound(site: airline.origin, nonce: enrollment.nonce) else { return "unbound" }
+            let request = SiteRequest(id: id, build: bridge.build, airline: airline, enrollment: enrollment,
+                                      operation: .research, deadline: now().addingTimeInterval(120), research: inquiry)
             try JSONEncoder().encode(request).write(to: url, options: .atomic)
             return "pending"
         }
@@ -174,17 +251,25 @@ struct SiteAccess {
                     if request.operation == .status {
                         result = "enrolled"
                     } else if request.operation == .match,
-                              try !AccountMatch(directory: bridge.directory).isBound(site: airline.origin, nonce: request.enrollment.nonce) {
+                              try !account().isBound(site: airline.origin, nonce: request.enrollment.nonce) {
+                        result = "unbound"
+                    } else if request.operation == .research,
+                              try !account().isBound(site: airline.origin, nonce: request.enrollment.nonce) {
                         result = "unbound"
                     } else {
                         request.claimed = true
                         try JSONEncoder().encode(request).write(to: url, options: .atomic)
+                        if request.operation == .research, let inquiry = request.research,
+                           let data = try? JSONEncoder().encode(inquiry),
+                           let encoded = String(data: data, encoding: .utf8) {
+                            return ["status": "research", "site": airline.origin, "inquiry": encoded]
+                        }
                         return ["status": request.operation.rawValue, "site": airline.origin]
                     }
                 case "observed":
                     guard request.claimed, request.operation == .match, message.count == 4,
                           nonce == request.enrollment.nonce, let fingerprint = message["fingerprint"] as? String else { return denied }
-                    result = try AccountMatch(directory: bridge.directory).check(site: airline.origin,
+                    result = try account().check(site: airline.origin,
                         nonce: request.enrollment.nonce, fingerprint: fingerprint, enroll: false)
                 case "opened", "failed", "control-visible", "auth-required", "ambiguous", "off-origin", "unavailable-control":
                     guard request.claimed, message.count == 3, nonce == request.enrollment.nonce else { return denied }
