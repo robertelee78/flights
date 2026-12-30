@@ -32,6 +32,24 @@ class PublicSearch(unittest.TestCase):
             dialog.assert_not_called()
             launch.assert_not_called()
 
+    def test_qualification_trials_auto_confirm_cookie_consent(self):
+        lead = dict(kind='route-lead', origin='BOS', destination='VIE', connection='AAA', scope='undated')
+        result = dict(state='partial', results=[lead], reason='undated-route-leads')
+        with patch.object(public.private, 'dialog', return_value={}), \
+                patch.object(public, '_launch', side_effect=[result, result]) as launch:
+            public.run(self.request, self.paths)
+            self.assertTrue(launch.call_args.kwargs['trial'])
+            public.run(dict(self.request, operation='public'), self.paths)
+            self.assertFalse(launch.call_args.kwargs['trial'])
+
+    def test_cookie_confirmation_resolves_the_current_local_dialog(self):
+        from unittest.mock import MagicMock
+        from flights import private, public_web
+        page = MagicMock()
+        with patch.object(private, 'dialog', new=lambda *args, **kwargs: {'ok': True}):
+            web = public_web.Web(page, ('example.test',), lambda: True)
+            self.assertEqual(web.confirm('Accept?', 'detail'), {'ok': True})
+
     def test_revoke_between_dialog_and_read_and_refuse_forged_observation(self):
         def revoke(*_):
             self.matrix.set_enabled('flightroutes', False)

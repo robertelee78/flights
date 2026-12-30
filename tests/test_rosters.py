@@ -19,7 +19,7 @@ def request(**changes):
                 payload={**data,**changes})
 
 
-def read(query, paths, generation):
+def read(query, paths, generation, *, trial=False):
     return dict(state='observed',reason='roster',exhausted=True,advertised=41,actions=2,
                 results=[dict(kind='edge',origin='AAA',destination=f'B{chr(65+n//26)}{chr(65+n%26)}',
                               carriers=[],carriers_complete=False) for n in range(41)])
@@ -87,10 +87,10 @@ class RosterTests(unittest.TestCase):
         self.assertEqual((result['entries'][0]['count'],result['entries'][0]['advertised']),(3,3))
 
     def test_revoked_grant_does_not_resume_even_after_reenable(self):
-        def revoke(*args):
+        def revoke(*args, **kwargs):
             self.matrix.set_enabled('flightconnections',False)
             self.matrix.set_enabled('flightconnections',True)
-            return read(*args)
+            return read(*args, **kwargs)
         self.launch.side_effect=revoke
         result=self.run_batch(request())
         self.assertEqual(result['pending'],[0,1,2])

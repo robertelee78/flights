@@ -50,11 +50,13 @@ def allowed(url, hosts):
 
 
 class Web:
-    def __init__(self, page, hosts, active, *, confirm=private.dialog):
+    def __init__(self, page, hosts, active, *, confirm=None):
         self.page = page
         self.hosts = hosts
         self.active = active
-        self.confirm = confirm
+        # Resolve the operator dialog at call time so a supervised run can
+        # supply its own confirmation surface.
+        self.confirm = confirm if confirm is not None else private.dialog
         self.actions = 0
         self.action_limit = MAX_ACTIONS
         self.end = time.monotonic() + MAX_SECONDS

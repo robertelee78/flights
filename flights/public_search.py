@@ -161,6 +161,10 @@ def worker():
     # The broker launches this worker over a private subprocess pipe, never via
     # a model-selectable CLI verb. Browser errors can include sensitive URLs.
     query, paths, generation, parent_fd = json.load(sys.stdin)
+    if paths.get('auto_confirm'):
+        # A supervised qualification trial carries the operator's consent
+        # decision for these cookie prompts; ordinary reads keep the dialog.
+        private.dialog = lambda *args, **kwargs: {}
     def parent_lifetime():
         if not os.read(parent_fd, 1):
             os.killpg(os.getpgrp(), signal.SIGTERM)
@@ -172,7 +176,7 @@ def worker():
     print(json.dumps(result, allow_nan=False))
 
 
-def _launch(query, paths, generation):
+def _launch(query, paths, generation, *, trial=False):
     work = Path(paths['data']) / 'public-session'
     # The global operation lock excludes a second browser and update/uninstall.
     # The entire tree is dedicated to this anonymous broker, never checkout.
@@ -187,7 +191,7 @@ def _launch(query, paths, generation):
                'import sys;sys.path.insert(0,sys.argv[1]);from flights.public_search import worker;worker()',
                str(manager.ROOT)]
     reader, writer = os.pipe()
-    payload = json.dumps([query, {**paths, 'work': str(work)}, generation, reader])
+    payload = json.dumps([query, {**paths, 'work': str(work), 'auto_confirm': bool(trial)}, generation, reader])
     try:
         with subprocess.Popen(command, env=browser_setup.launch_environment({'home': work}), cwd=work,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -228,7 +232,7 @@ def run(request, paths):
     if matrix.switch(site) != (True, generation):
         raise Stop('revoked')
     try:
-        result = _launch(query, paths, generation)
+        result = _launch(query, paths, generation, trial=trial)
     except Stop as exc:
         result = {'state': 'blocked', 'reason': exc.reason, 'results': []}
     observed = int(time.time())

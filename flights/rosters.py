@@ -165,7 +165,7 @@ def run(store, request, paths, current):
             break
         query = queries[i]
         try:
-            result = public_search._launch(query,dict(paths, remaining_actions=remaining,deadline=deadline),generation)
+            result = public_search._launch(query,dict(paths, remaining_actions=remaining,deadline=deadline),generation,trial=trial)
         except Stop as exc:
             result = dict(state='blocked',reason=exc.reason,results=[])
         if matrix.switch(context.site)!=(True,generation) or not current():
