@@ -6,6 +6,7 @@ function researchControls(tabs, transport, accounts) {
   const sites = {
     'https://www.delta.com': {
       account: 'https://www.delta.com/myskymiles/overview',
+      signin: '/skymiles/login',
       book: 'https://www.delta.com/flightsearch/book-a-flight',
       results: '/flightsearch/search-results',
       search(inquiry) {
@@ -104,7 +105,18 @@ function researchControls(tabs, transport, accounts) {
     try { tab = await tabs.create({ url: contract.account, active: true }); } catch { return send('failed'); }
     if (!Number.isSafeInteger(tab?.id) || tab.id < 1) return send('failed');
     const account = await accounts.match(tab.id, site, nonce);
-    if (account.action !== 'observed') return send(account.action);
+    if (account.action !== 'observed') {
+      // Delta's own sign-in redirect on the overview is the account requirement;
+      // an expired session is reported as auth-required, not as a broken page.
+      if (account.action === 'unavailable-control') {
+        try {
+          const current = await tabs.get(tab.id);
+          const redirected = new URL(current.url);
+          if (redirected.origin === site && redirected.pathname === contract.signin) return send('auth-required');
+        } catch {}
+      }
+      return send(account.action);
+    }
     const confirmation = await transport.sendNativeMessage('com.flights.concierge', {
       action: 'research-account', id, nonce, fingerprint: account.fingerprint,
     });

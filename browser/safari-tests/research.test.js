@@ -28,7 +28,11 @@ function fixture(overrides = {}) {
     ...overrides,
   };
   const tabs = {
-    create: async options => { state.created.push(options); state.tab.url = options.url; return {id: 21}; },
+    create: async options => {
+      state.created.push(options);
+      state.tab.url = state.loginPath ? site + state.loginPath : options.url;
+      return {id: 21};
+    },
     get: async tabId => { assert.equal(tabId, 21); return state.tab; },
     update: async (tabId, options) => {
       assert.equal(tabId, 21); state.updated.push(options); state.tab.url = options.url; state.tab.status = 'complete';
@@ -108,6 +112,18 @@ test('a signed-out overview or a mismatched account stops the read without furth
   assert.deepEqual(wrong.messages.map(m => m.action), ['research-account']);
   assert.deepEqual(wrong.updated, []);
   assert.deepEqual(wrong.scripts, []);
+
+  // An expired session redirects the overview to Delta's sign-in page: report auth-required.
+  const expired = fixture({account: {action: 'unavailable-control'},
+    loginPath: '/skymiles/login?refreshURL=%2Fmyskymiles%2Foverview'});
+  await expired.control.start(id, site, nonce, JSON.stringify(inquiry));
+  assert.deepEqual(expired.messages, [{action: 'auth-required', id, nonce}]);
+  assert.deepEqual(expired.updated, []);
+  assert.deepEqual(expired.scripts, []);
+  // Another broken overview is still an unavailable control, never a sign-in claim.
+  const broken = fixture({account: {action: 'unavailable-control'}});
+  await broken.control.start(id, site, nonce, JSON.stringify(inquiry));
+  assert.deepEqual(broken.messages, [{action: 'unavailable-control', id, nonce}]);
 });
 
 test('a still-mounting search page is rechecked until the verified prefill is ready', async () => {
