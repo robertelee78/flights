@@ -2,6 +2,13 @@
 const journey = document.getElementById('journey');
 let commitments = 0;
 let breakNext = false;
+const passengerConfirm = document.querySelector('[data-passenger-confirm]');
+if (passengerConfirm) passengerConfirm.addEventListener('click', () => {
+  const input = document.getElementById('passenger-name');
+  if (!input || input.value.trim() === '') return;
+  journey.dataset.passenger = 'confirmed';
+  document.getElementById('passenger').textContent = 'Passenger 1: confirmed locally';
+});
 const transitions = {search: ['research', 'selected'], revalidate: ['selected', 'revalidated'],
   seat: ['revalidated', 'preparing'], review: ['preparing', 'review']};
 for (const button of document.querySelectorAll('button[data-action]')) {

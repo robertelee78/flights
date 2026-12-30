@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from flights import manager, private
 
 SITE = 'controlled-fixture'
-ACTIONS = ('search', 'read', 'revalidate', 'seat', 'review')
+ACTIONS = ('search', 'read', 'revalidate', 'passenger', 'seat', 'review')
 STATES = ('unverified', 'observed', 'blocked', 'unsupported', 'regressed')
 LIVE = ('public_search', 'route_expansion', 'airline_quote', 'transfer_evidence',
         'equipment', 'seat_map', 'sign_in', 'form_fill', 'review_handoff', 'watch',

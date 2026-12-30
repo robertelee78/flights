@@ -8,9 +8,12 @@ import unittest
 from flights.broker import Broker, FIXTURE_URL, PROTOCOL, VERSION, capabilities, main, native_host
 
 
-def observation(state='research'):
+def observation(state='research', passenger=None):
+    if passenger is None:
+        passenger = 'confirmed' if state in {'preparing', 'review'} else 'none'
     return dict(state=state, revision='r1', party=2, total=120000, currency='USD',
-                seat='window' if state in {'preparing', 'review'} else 'none', account='anonymous')
+                seat='window' if state in {'preparing', 'review'} else 'none', account='anonymous',
+                passenger=passenger)
 
 
 class BrokerTests(unittest.TestCase):
@@ -19,10 +22,15 @@ class BrokerTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.now = 100
         self.approvals = []
+        self.field_requests = []
         def approve(title, detail):
             self.approvals.append((title, detail))
             return {}
-        self.broker = Broker(Path(self.temporary.name), approve=approve, clock=lambda: self.now)
+        def fields(title, detail):
+            self.field_requests.append((title, detail))
+            return {'name': 'Synthetic Traveler'}
+        self.broker = Broker(Path(self.temporary.name), approve=approve, fields=fields,
+                             clock=lambda: self.now)
         self.token = None
 
     def send(self, operation, **fields):
@@ -38,15 +46,22 @@ class BrokerTests(unittest.TestCase):
     def scoped(self):
         return dict(grant=self.token, tab=12, url=FIXTURE_URL, revision='r1')
 
-    def step(self, action, state):
+    def step(self, action, state, snapshot=None):
         command = self.send('action', action=action, **self.scoped())
         self.assertEqual(command['status'], 'command')
-        return self.send('complete', step=command['step'], snapshot=observation(state), **self.scoped())
+        return self.send('complete', step=command['step'], snapshot=snapshot or observation(state),
+                         **self.scoped())
 
     def test_reversible_workflow_stops_and_detaches_at_real_review(self):
         self.assertEqual(self.activate()['status'], 'active')
         self.assertEqual(self.step('search', 'selected')['state'], 'selected')
         self.assertEqual(self.step('revalidate', 'revalidated')['state'], 'revalidated')
+        command = self.send('action', action='passenger', **self.scoped())
+        self.assertEqual(command['name'], 'Synthetic Traveler')
+        self.assertEqual(self.send('complete', step=command['step'],
+                                   snapshot=observation('revalidated', passenger='confirmed'),
+                                   **self.scoped())['state'], 'revalidated')
+        self.assertNotIn('Synthetic Traveler', json.dumps(self.broker.records))
         self.assertEqual(self.step('seat', 'preparing')['state'], 'preparing')
         self.assertEqual(self.step('review', 'review')['state'], 'handoff')
         self.assertTrue(self.broker.lock.exists())
@@ -54,6 +69,42 @@ class BrokerTests(unittest.TestCase):
         self.assertTrue(all(set(record) == {'adapter','version','state','outcome','reason'}
                             for record in self.broker.records))
         self.assertFalse(capabilities()['live'])
+
+    def test_passenger_entry_is_local_confirmed_and_required_before_seat(self):
+        self.activate(); self.step('search', 'selected')
+        # Passenger entry belongs to a revalidated selection only.
+        self.assertEqual(self.send('action', action='passenger', **self.scoped())['reason'], 'state_mismatch')
+        self.assertIsNone(self.broker.grant)
+        self.send('abandon'); self.activate(); self.step('search', 'selected')
+        self.assertEqual(self.step('revalidate', 'revalidated')['state'], 'revalidated')
+        # Seats cannot be chosen before a locally confirmed passenger exists.
+        self.assertEqual(self.send('action', action='seat', **self.scoped())['reason'], 'passenger_required')
+        self.assertIsNone(self.broker.grant)
+        # The local dialog supplies the only value; cancelling detaches without a grant.
+        self.send('abandon'); self.activate('revalidated')
+        self.broker.fields = lambda *_: None
+        self.assertEqual(self.send('action', action='passenger', **self.scoped())['reason'], 'passenger_cancelled')
+        self.assertIsNone(self.broker.grant)
+        self.broker.fields = lambda *_: {'name': 'Synthetic Traveler'}
+        # The page must confirm the entered passenger before the step completes.
+        self.send('abandon'); self.activate('revalidated')
+        self.assertEqual(self.broker.state, 'revalidated')
+        command = self.send('action', action='passenger', **self.scoped())
+        self.assertEqual(command['name'], 'Synthetic Traveler')
+        self.assertEqual(self.send('complete', step=command['step'],
+                                   snapshot=observation('revalidated'),
+                                   **self.scoped())['reason'], 'postcondition_failed')
+        # A claimed passenger without the page confirmation never advances to preparing.
+        self.send('abandon'); self.activate('revalidated')
+        command = self.send('action', action='passenger', **self.scoped())
+        self.assertEqual(self.send('complete', step=command['step'],
+                                   snapshot=observation('revalidated', passenger='confirmed'),
+                                   **self.scoped())['state'], 'revalidated')
+        command = self.send('action', action='seat', **self.scoped())
+        self.assertEqual(self.send('complete', step=command['step'],
+                                   snapshot=observation('preparing', passenger='none'),
+                                   **self.scoped())['status'], 'blocked')
+        self.assertNotIn('Synthetic Traveler', json.dumps(self.broker.records))
 
     def test_wrong_authority_cannot_open_dialog_or_supply_approval(self):
         for extra in ({'approved': True}, {'grant': 'forged'}, {'script': 'purchase()'}):

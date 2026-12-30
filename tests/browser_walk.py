@@ -36,7 +36,8 @@ def walk(runtime):
             'sys.path.insert(0, ' + repr(str(ROOT)) + ')\n'
             'from flights.broker import native_host, EXTENSION_ORIGIN\n'
             'if sys.argv[1:] != [EXTENSION_ORIGIN]: sys.exit(2)\n'
-            'sys.exit(native_host(' + repr(str(data)) + ', approve=lambda *_: {}))\n')
+            'sys.exit(native_host(' + repr(str(data)) + ', approve=lambda *_: {}, '
+            'fields=lambda *_: {"name": "Synthetic Traveler"}))\n')
         launcher.chmod(0o700)
         registration = profile/'NativeMessagingHosts'
         registration.mkdir(parents=True)
@@ -86,6 +87,8 @@ def walk(runtime):
                 assert fixture.locator('#read-count').inner_text() == before
                 perform('Activate / explicitly return', 'active')
                 perform('Revalidate', 'ok')
+                perform('Enter passenger locally', 'ok')
+                assert fixture.locator('#passenger').inner_text() == 'Passenger 1: confirmed locally'
                 perform('Reversible seat', 'ok')
                 assert fixture.locator('#seat').inner_text() == 'Seat: window (reversible, no hold)'
                 perform('Safe review handoff', 'detached')

@@ -127,7 +127,7 @@ async function control(operation) {
     // The model/control result never receives a bearer token.
     return {status: result.status, state, reason: result.reason};
   }
-  if (!['search', 'revalidate', 'seat', 'review', 'read', 'Continue', 'hold', 'purchase'].includes(operation)) {
+  if (!['search', 'revalidate', 'passenger', 'seat', 'review', 'read', 'Continue', 'hold', 'purchase'].includes(operation)) {
     throw new Error('action_denied');
   }
   if (!grant) return {status: 'blocked', reason: 'detached', state};
@@ -137,7 +137,7 @@ async function control(operation) {
   if (generation !== epoch) throw new Error('interrupted');
   if (command.status !== 'command') {detach(); state = command.state; return command;}
   try {
-    const observed = await page('command', {action: command.action, state: command.state});
+    const observed = await page('command', {action: command.action, state: command.state, name: command.name});
     if (generation !== epoch) throw new Error('interrupted');
     const result = await request('complete', {...scope, step: command.step, snapshot: observed.snapshot});
     if (generation !== epoch) throw new Error('interrupted');

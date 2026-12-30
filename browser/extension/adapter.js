@@ -21,7 +21,8 @@
     }
     return {state: root.dataset.state, revision: root.dataset.revision,
       party: Number(root.dataset.party), total: Number(root.dataset.total),
-      currency: root.dataset.currency, seat: root.dataset.seat, account: root.dataset.account};
+      currency: root.dataset.currency, seat: root.dataset.seat, account: root.dataset.account,
+      passenger: root.dataset.passenger};
   };
   const port = chrome.runtime.connect({name: 'controlled-fixture'});
   chrome.tabs.getCurrent().then(tab => port.postMessage({kind: 'identity', tab: tab.id}));
@@ -57,7 +58,17 @@
           || before.currency !== 'USD' || before.party !== 2 || before.account !== 'anonymous') {
         throw new Error('changed_selection');
       }
-      if (message.action !== 'read') {
+      if (message.action === 'passenger') {
+        // The value comes only from the native local dialog, never from page text.
+        const input = document.querySelector('#passenger-name');
+        const confirm = document.querySelector('[data-passenger-confirm]');
+        if (!input || !confirm || before.state !== 'revalidated' || before.passenger !== 'none'
+            || typeof message.name !== 'string' || !message.name.trim() || message.name.length > 120) {
+          throw new Error('action_denied');
+        }
+        input.value = message.name;
+        confirm.click();
+      } else if (message.action !== 'read') {
         const rule = controls[message.action];
         if (!rule || before.state !== rule[1]) throw new Error('action_denied');
         const buttons = [...document.querySelectorAll('button')].filter(b => b.textContent === rule[0]);

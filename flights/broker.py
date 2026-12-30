@@ -28,11 +28,12 @@ VERSION = '0.1.0'
 ACTIONS = {
     'search': ('research', 'selected'),
     'revalidate': ('selected', 'revalidated'),
+    'passenger': ('revalidated', 'revalidated'),
     'seat': ('revalidated', 'preparing'),
     'review': ('preparing', 'review'),
 }
 SAFE_STATES = {'research', 'selected', 'revalidated', 'preparing', 'review'}
-SNAPSHOT_FIELDS = {'state', 'revision', 'party', 'total', 'currency', 'seat', 'account'}
+SNAPSHOT_FIELDS = {'state', 'revision', 'party', 'total', 'currency', 'seat', 'account', 'passenger'}
 
 
 class Denied(ValueError):
@@ -54,9 +55,14 @@ def _snapshot(value):
             or type(value['party']) is not int or value['party'] != 2
             or type(value['total']) is not int or value['total'] != 120000
             or value['currency'] != 'USD' or value['seat'] not in {'none', 'window'}
-            or value['account'] != 'anonymous'):
+            or value['account'] != 'anonymous'
+            or value['passenger'] not in {'none', 'confirmed'}):
         raise Denied('selection_mismatch')
     if value['seat'] != ('window' if value['state'] in {'preparing', 'review'} else 'none'):
+        raise Denied('selection_mismatch')
+    if value['state'] in {'research', 'selected'} and value['passenger'] != 'none':
+        raise Denied('selection_mismatch')
+    if value['state'] in {'preparing', 'review'} and value['passenger'] != 'confirmed':
         raise Denied('selection_mismatch')
     return dict(value)
 
@@ -68,12 +74,14 @@ class Broker:
     native entry point always supplies the native macOS dialog. Tests may inject
     a synthetic local surface; that facility is not a native protocol operation.
     """
-    def __init__(self, data_dir, *, approve=dialog, clock=time.monotonic):
+    def __init__(self, data_dir, *, approve=dialog, fields=None, clock=time.monotonic):
         self.data = Path(data_dir)
         self.approve = approve
+        self.fields = fields or (lambda title, detail: dialog(title, detail, profile=True))
         self.clock = clock
         self.tab = None
         self.state = 'stopped'
+        self.passenger = False
         self.matrix = Matrix(self.data)
         self.context = fixture_context()
         self.enabled, self.generation = self.matrix.switch()
@@ -134,6 +142,7 @@ class Broker:
                 stream.write('controlled-fixture\n')
         self.tab = msg['tab']
         self.state = snapshot['state']
+        self.passenger = snapshot['passenger'] == 'confirmed'
         self.grant = {'token': secrets.token_urlsafe(32), 'until': self.clock() + 300}
         return {'status': 'active', 'grant': self.grant['token'], 'state': self.state}
 
@@ -146,10 +155,25 @@ class Broker:
             raise Denied('action_denied')
         if action in ACTIONS and ACTIONS[action][0] != self.state:
             raise Denied('state_mismatch')
+        if action == 'seat' and not self.passenger:
+            raise Denied('passenger_required')
+        entry = None
+        if action == 'passenger':
+            if self.passenger:
+                raise Denied('state_mismatch')
+            entry = self.fields('Passenger details — this Mac only',
+                                'They are entered into this synthetic checkout only.\n'
+                                'Nothing is stored, printed or reported.')
+            if (not isinstance(entry, dict) or not isinstance(entry.get('name'), str)
+                    or not entry['name'].strip() or len(entry['name']) > 120):
+                raise Denied('passenger_cancelled')
         nonce = secrets.token_urlsafe(24)
         self.pending = {'nonce': nonce, 'action': action, 'until': self.clock() + 15}
-        return {'status': 'command', 'step': nonce, 'action': action,
-                'tab': self.tab, 'url': FIXTURE_URL, 'revision': 'r1', 'state': self.state}
+        command = {'status': 'command', 'step': nonce, 'action': action,
+                   'tab': self.tab, 'url': FIXTURE_URL, 'revision': 'r1', 'state': self.state}
+        if entry is not None:
+            command['name'] = entry['name'].strip()
+        return command
 
     def _complete(self, msg):
         self._scope(msg)
@@ -168,11 +192,14 @@ class Broker:
             observation = _snapshot(msg['snapshot'])
             if observation['state'] != expected:
                 raise Denied('postcondition_failed')
+            if step['action'] == 'passenger' and observation['passenger'] != 'confirmed':
+                raise Denied('postcondition_failed')
         except Denied as exc:
             self.matrix.observe(self.context, step['action'], 'blocked', str(exc), generation=self.generation)
             raise
         self.matrix.observe(self.context, step['action'], 'observed', 'postcondition_verified', generation=self.generation)
         self.state = expected
+        self.passenger = observation['passenger'] == 'confirmed'
         if expected == 'review':
             self._record('observed', 'last_nonbinding_review')
             return self.detach('handoff', state='handoff')
@@ -288,11 +315,11 @@ def _unique(pairs):
     return result
 
 
-def native_host(data_dir, *, input_stream=None, output_stream=None, approve=dialog):
+def native_host(data_dir, *, input_stream=None, output_stream=None, approve=dialog, fields=None):
     """Chrome framing only, bounded messages, no listener or request-supplied code."""
     source = input_stream if input_stream is not None else sys.stdin.buffer
     target = output_stream if output_stream is not None else sys.stdout.buffer
-    broker = Broker(data_dir, approve=approve)
+    broker = Broker(data_dir, approve=approve, fields=fields)
     try:
         while True:
             header = source.read(4)
