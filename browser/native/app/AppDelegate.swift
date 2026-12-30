@@ -82,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .open: expected = "opened"
             case .inspect: expected = "control-visible"
             case .match: expected = "matched"
+            case .research: expected = "researched"
             }
             if result == expected { print(expected); exit(0) }
             if let result, ["permission-missing", "unbound", "mismatch", "auth-required", "ambiguous", "off-origin", "unavailable-control"].contains(result) {
