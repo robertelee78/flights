@@ -418,6 +418,19 @@ def _discard_browser(work, before, after):
         discard_update(work, staged, prior)
 
 
+def _refuse_held_checkout(root, info):
+    """A live checkout cart blocks installation changes until locally abandoned."""
+    if not (info.get('integrations') or {}).get('browser'):
+        return
+    try:
+        record = json.loads((Path(root) / '.git/flights-browser.json').read_text())
+        lock = Path(record['paths']['data']) / 'controlled-checkout.lock'
+    except (OSError, TypeError, KeyError, ValueError):
+        return
+    if lock.is_file():
+        raise m.Refusal('a live checkout is held on this Mac; finish or locally abandon it before updating')
+
+
 def update(argv):
     parser = argparse.ArgumentParser(prog='flights update')
     parser.add_argument('--check', action='store_true')
@@ -440,6 +453,7 @@ def update(argv):
         if recover(root):
             return
         before = m.load_receipt(root)
+        _refuse_held_checkout(root, before)
         _channel(root, before)
         if 'safari' in before['integrations']:
             from flights.safari_setup import removal_preview

@@ -147,6 +147,26 @@ class Update(unittest.TestCase):
         self.cmd(self.cli, 'update', code=2)
         self.assertEqual(old, self.receipt())
 
+    def test_a_held_checkout_refuses_update_until_locally_abandoned(self):
+        old = self.managed_install()
+        self.advance()
+        data = self.home / 'browser-data'
+        data.mkdir()
+        lock = data / 'controlled-checkout.lock'
+        lock.write_text('controlled-fixture\n')
+        record = self.managed / '.git/flights-browser.json'
+        record.write_text(json.dumps({'paths': {'data': str(data)}}))
+        self.invoke("info = m.load_receipt()\ninfo['integrations']['browser'] = {'schema': "
+                    "'flights/integration-browser-v1', 'version': 'x', 'paths': "
+                    "['.git/flights-browser.json'], 'ownership': {}, 'digest': 'x'}\n"
+                    "m.write_receipt(m.ROOT, info)\n")
+        result = self.cmd(self.cli, 'update', code=2)
+        self.assertIn('a live checkout is held', result)
+        self.assertEqual(old['revision'], self.receipt()['revision'])
+        # Local abandonment releases the checkout.
+        lock.unlink()
+        self.invoke("u._refuse_held_checkout(m.ROOT, m.load_receipt())\n")
+
     def test_dirty_and_untracked_checkout_work_is_preserved(self):
         old = self.managed_install()
         guide = self.managed / 'skills/flights/plan/intake/GUIDE.md'
