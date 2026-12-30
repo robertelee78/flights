@@ -4,7 +4,7 @@ description: Open when comparing whole-party cash, award or mixed-ticket alterna
 ---
 # Compare awards and cash
 
-A session working this leaf MUST also follow the [search domain rules](../GUIDE.md). This is supplied-evidence research, not live qualification, a booking, a transfer instruction or authority to access an account.
+A session working this leaf MUST also follow the [search domain rules](../GUIDE.md). This is supplied-evidence research, not live qualification, a booking, a transfer instruction or authority to access an account. Account-only award observations MUST come only from the separate [account research](../account-research/GUIDE.md) procedure.
 
 ## Steps
 

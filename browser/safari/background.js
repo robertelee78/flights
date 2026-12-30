@@ -16,6 +16,10 @@
     const nonce = await flightPermissions.current(request.site);
     if (!nonce) return send({ action: 'unavailable', id });
     const claim = await send({ action: 'claim', id, nonce });
+    if (claim?.status === 'research' && claim.site === request.site) {
+      if (await flightPermissions.current(request.site) !== nonce) return send({ action: 'failed', id, nonce });
+      return flightResearch.start(id, claim.site, nonce, claim.inquiry);
+    }
     if (!['open', 'inspect', 'match'].includes(claim?.status) || claim.site !== request.site) return;
     if (await flightPermissions.current(request.site) !== nonce) return send({ action: 'failed', id, nonce });
     let tab;

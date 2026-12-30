@@ -1,11 +1,11 @@
 {
   "manifest_version": 2,
   "name": "Flights",
-  "version": "0.2.0.31",
+  "version": "0.2.0.32",
   "description": "Open airline search pages and optionally match the intended account on this Mac.",
   "permissions": ["nativeMessaging", "storage"],
   "optional_permissions": ["https://www.delta.com/*", "https://www.virginatlantic.com/*"],
-  "background": {"scripts": ["transport.js", "permissions.js", "account.js", "background.js"], "persistent": true},
+  "background": {"scripts": ["transport.js", "permissions.js", "account.js", "research.js", "background.js"], "persistent": true},
   "browser_action": {
     "default_title": "Flights airline access",
     "default_popup": "popup.html",

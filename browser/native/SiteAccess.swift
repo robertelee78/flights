@@ -46,11 +46,24 @@ struct ResearchInquiry: Codable, Equatable {
     let adults: Int
     let children: [Int]
 
-    private static func token(_ value: String, _ max: Int, _ letters: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") -> Bool {
+    static func token(_ value: String, _ max: Int, _ letters: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") -> Bool {
         !value.isEmpty && value.count <= max && value.unicodeScalars.allSatisfy { letters.unicodeScalars.contains($0) }
     }
 
-    private static func day(_ value: String) -> Bool {
+    // Two uppercase alphanumerics (at least one letter), 1-4 digits and an optional suffix.
+    static func designator(_ value: String) -> Bool {
+        let chars = Array(value)
+        guard (3...8).contains(chars.count), value == value.uppercased() else { return false }
+        let prefix = chars.prefix(2)
+        guard prefix.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }),
+              prefix.contains(where: { $0.isLetter }) else { return false }
+        var end = chars.count
+        if let last = chars.last, last.isLetter { end -= 1 }
+        let rest = chars[2..<end]
+        return (1...4).contains(rest.count) && rest.allSatisfy { $0.isASCII && $0.isNumber }
+    }
+
+    static func day(_ value: String) -> Bool {
         guard value.count == 10, value.unicodeScalars.enumerated().allSatisfy({ index, scalar in
             index == 4 || index == 7 ? scalar == "-" : CharacterSet.decimalDigits.contains(scalar)
         }) else { return false }
@@ -77,6 +90,91 @@ struct ResearchInquiry: Codable, Equatable {
                 && cabin.isEmpty && children.isEmpty
         }
     }
+}
+
+// One flight leg as displayed in a bounded, read-only research result. Every
+// field is a normalized token or a clock; no page text leaves the page.
+struct ResearchOfferLeg: Codable, Equatable {
+    let date: String
+    let operating: String
+    let marketed: String
+    let cabin: String
+    let brand: String
+    let departure: String
+    let arrival: String
+    let arrival_date: String
+    let stops: Int
+
+    private static func clock(_ value: String) -> Bool {
+        guard value.count == 5, value[value.index(value.startIndex, offsetBy: 2)] == ":" else { return false }
+        let digits = value.filter { $0 != ":" }
+        guard digits.count == 4, digits.allSatisfy({ $0.isASCII && $0.isNumber }),
+              let hour = Int(value.prefix(2)), let minute = Int(value.suffix(2)) else { return false }
+        return (0...23).contains(hour) && (0...59).contains(minute)
+    }
+
+    var valid: Bool {
+        ResearchInquiry.day(date) && ResearchInquiry.day(arrival_date) && arrival_date >= date
+            && Self.clock(departure) && Self.clock(arrival)
+            && ResearchInquiry.designator(operating)
+            && (marketed.isEmpty || ResearchInquiry.designator(marketed))
+            && ["economy", "premium", "business", "first"].contains(cabin)
+            && ResearchInquiry.token(brand, 40, "abcdefghijklmnopqrstuvwxyz0123456789-")
+            && (0...3).contains(stops)
+    }
+}
+
+// One whole-party offer as observed, with its own gaps retained explicitly.
+struct ResearchOffer: Codable, Equatable {
+    let id: String
+    let points: Int
+    let displayed_points: Int
+    let currency: String
+    let taxes_minor: Int
+    let legs: [ResearchOfferLeg]
+    let gaps: [String]
+
+    var valid: Bool {
+        ResearchInquiry.token(id, 40)
+            && (0...1_000_000_000).contains(points) && (0...1_000_000_000).contains(displayed_points)
+            && ResearchInquiry.token(currency, 3, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") && currency.count == 3
+            && (0...1_000_000_000).contains(taxes_minor)
+            && (1...6).contains(legs.count) && legs.allSatisfy(\.valid)
+            && gaps.count <= 8
+            && gaps.allSatisfy { ResearchInquiry.token($0, 40, "abcdefghijklmnopqrstuvwxyz0123456789-") }
+    }
+}
+
+// The bounded capture an extension may return for one claimed research grant.
+struct ResearchCapture: Codable, Equatable {
+    let offers: [ResearchOffer]
+    let gaps: [String]
+
+    var valid: Bool {
+        offers.count <= 30 && offers.allSatisfy(\.valid) && Set(offers.map(\.id)).count == offers.count
+            && gaps.count <= 12
+            && gaps.allSatisfy { ResearchInquiry.token($0, 40, "abcdefghijklmnopqrstuvwxyz0123456789-") }
+    }
+}
+
+// Scoped private evidence: the exact inquiry plus what was observed and when.
+struct ResearchRecord: Codable, Equatable {
+    let site: String
+    let kind: ResearchKind
+    let program: String
+    let run: String
+    let revision: Int
+    let market: String
+    let origin: String
+    let destination: String
+    let outbound: String
+    let return_date: String
+    let cabin: String
+    let adults: Int
+    let children: [Int]
+    let observed_at: Int
+    let offers: [ResearchOffer]
+    let gaps: [String]
 }
 
 enum SiteOperation: String, Codable {
@@ -266,6 +364,36 @@ struct SiteAccess {
                         }
                         return ["status": request.operation.rawValue, "site": airline.origin]
                     }
+                case "research-account" where request.claimed && request.operation == .research
+                        && message.count == 4 && nonce == request.enrollment.nonce:
+                    guard let fingerprint = message["fingerprint"] as? String else { return denied }
+                    let check = try account().check(site: airline.origin,
+                        nonce: request.enrollment.nonce, fingerprint: fingerprint, enroll: false)
+                    // A matching account keeps the single claimed grant open for its one read.
+                    if check == "matched" { return ["status": "matched"] }
+                    result = check
+                case "researched" where request.claimed && request.operation == .research
+                        && message.count == 5 && nonce == request.enrollment.nonce:
+                    // Scope substitution is refused: the echoed inquiry must equal the grant.
+                    guard let inquiryText = message["inquiry"] as? String,
+                          let evidenceText = message["evidence"] as? String,
+                          inquiryText.utf8.count <= 4096, evidenceText.utf8.count <= 65536,
+                          let echoed = try? JSONDecoder().decode(ResearchInquiry.self, from: Data(inquiryText.utf8)),
+                          let inquiry = request.research, echoed == inquiry,
+                          let capture = try? JSONDecoder().decode(ResearchCapture.self, from: Data(evidenceText.utf8)),
+                          capture.valid else { return denied }
+                    let record = ResearchRecord(site: airline.origin, kind: inquiry.kind, program: inquiry.program,
+                        run: inquiry.run, revision: inquiry.revision, market: inquiry.market,
+                        origin: inquiry.origin, destination: inquiry.destination, outbound: inquiry.outbound,
+                        return_date: inquiry.returnDate, cabin: inquiry.cabin, adults: inquiry.adults,
+                        children: inquiry.children, observed_at: Int(now().timeIntervalSince1970),
+                        offers: capture.offers, gaps: capture.gaps)
+                    guard let encoded = try? JSONEncoder().encode(record),
+                          let json = String(data: encoded, encoding: .utf8) else { return denied }
+                    try remove(url)
+                    try Data(json.utf8).write(to: bridge.file(id, "result"), options: .atomic)
+                    let response = bridge.acknowledge(["action": "bridge-check", "id": id.uuidString], siteRequest: true)
+                    return ["status": response]
                 case "observed":
                     guard request.claimed, request.operation == .match, message.count == 4,
                           nonce == request.enrollment.nonce, let fingerprint = message["fingerprint"] as? String else { return denied }

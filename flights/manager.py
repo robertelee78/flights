@@ -459,6 +459,11 @@ def main(argv):
                 return 0
         elif len(argv) == 3 and argv[0] == 'safari' and argv[1] in ('status', 'open', 'match') and argv[2] in ('delta', 'virgin'):
             return controlled_safari(argv[1], argv[2])
+        elif len(argv) == 3 and argv[0] == 'safari' and argv[1] == 'research' and argv[2] in ('delta', 'virgin'):
+            if sys.version_info < (3, 12):
+                raise Refusal('use Python 3.12 or later for the local engine')
+            from flights import safari_research
+            return safari_research.main(argv[2])
         elif argv == ['browser']:
             return controlled_browser()
         elif argv == ['version']:
@@ -467,6 +472,7 @@ def main(argv):
             print('Usage: flights version | update [--check] [--no-guidance] [--verbose] | help\n'
                   '       flights status [--json] | doctor [--json] | setup COMPONENT | uninstall\n'
                   '       flights safari build OUTPUT_DIRECTORY | safari {status,open,match} {delta,virgin}\n'
+                  '       flights safari research {delta,virgin} < inquiry.json\n'
                   '       flights local < request.json | session | browser | preferences {view,apply,correct,revoke,forget}\n'
                   '       flights capabilities [status|disable|enable] [--site SITE] [--json] | tick')
         elif argv[0] in ('status', 'doctor', 'setup', 'uninstall'):

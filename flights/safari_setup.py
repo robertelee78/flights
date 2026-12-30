@@ -75,9 +75,9 @@ def _source(root):
     return identity['version'], identity['revision'] + ':' + h.hexdigest()
 
 
-def _command(args, timeout=30):
+def _command(args, timeout=30, input=None):
     try:
-        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout, input=input)
     except (OSError, subprocess.TimeoutExpired) as exc:
         # Build/signing diagnostics can contain the operator's identity.
         raise manager.Refusal('Safari app command unavailable or timed out; no approval was changed.') from exc

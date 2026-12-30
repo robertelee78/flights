@@ -104,7 +104,81 @@ struct ResearchTests {
 
         // Delta isolation: Virgin's state never authorizes or blocks Delta.
         check(try access.beginResearch(UUID(), airline: .delta, inquiry: awards()), "unbound")
-        print("Native research grant, inquiry, single-use, expiry and revocation tests passed")
+        try completion()
+        print("Native research grant, inquiry, single-use, expiry, revocation and evidence tests passed")
+    }
+
+    // The read never completes without the bound account, the same inquiry and
+    // a bounded capture; a mismatched account or drifted scope ends the grant.
+    private static func completion() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let bridge = Bridge(directory: directory, build: "active")
+        let stamp = Date(timeIntervalSince1970: 1_800_000_000)
+        var access = SiteAccess(bridge: bridge, now: { stamp })
+        access.accounts = AccountMatch(directory: directory, testKey: SymmetricKey(size: .bits256))
+        let profile = BrowserProfile(instance: UUID(), system: nil)
+        let nonce = UUID()
+        let nonceText = nonce.uuidString
+        check(try access.preference(["action": "enroll", "site": Airline.delta.origin, "nonce": nonceText], profile: profile), "enrolled")
+        check(try access.remember(["action": "remember", "site": Airline.delta.origin, "nonce": nonceText,
+                                   "fingerprint": fingerprint("delta-account")], profile: profile), "bound")
+        let inquiry = awards()
+
+        // A mismatched account ends the claimed grant and reports mismatch.
+        let wrong = UUID()
+        check(try access.beginResearch(wrong, airline: .delta, inquiry: inquiry), "pending")
+        try bridge.begin(wrong, siteRequest: true)
+        check(try access.route(claim(wrong, nonceText), profile: profile)["status"], "research")
+        let mismatch = try access.route(["action": "research-account", "id": wrong.uuidString,
+                                         "nonce": nonceText, "fingerprint": fingerprint("other")], profile: profile)
+        check(mismatch["status"], "answered")
+        check(try String(contentsOf: bridge.file(wrong, "result"), encoding: .utf8), "mismatch")
+        check(try access.route(claim(wrong, nonceText), profile: profile)["status"], "denied")
+
+        // A matching account keeps the single claimed grant open for one read.
+        let id = UUID()
+        check(try access.beginResearch(id, airline: .delta, inquiry: inquiry), "pending")
+        try bridge.begin(id, siteRequest: true)
+        check(try access.route(claim(id, nonceText), profile: profile)["status"], "research")
+        let matched = try access.route(["action": "research-account", "id": id.uuidString,
+                                        "nonce": nonceText, "fingerprint": fingerprint("delta-account")], profile: profile)
+        check(matched["status"], "matched")
+        check(try access.route(claim(id, nonceText), profile: profile)["status"], "denied")
+        let inquiryText = String(decoding: try JSONEncoder().encode(inquiry), as: UTF8.self)
+        let otherText = String(decoding: try JSONEncoder().encode(awards("virgin-flying-club")), as: UTF8.self)
+        let evidence = #"{"offers":[{"id":"offer-1","points":154400,"displayed_points":154400,"currency":"USD","taxes_minor":28800,"legs":[{"date":"2026-03-10","operating":"DL256","marketed":"","cabin":"business","brand":"delta-one","departure":"19:20","arrival":"08:15","arrival_date":"2026-03-11","stops":0}],"gaps":[]}],"gaps":["return-not-selected"]}"#
+        // Scope substitution and malformed evidence are refused before any result exists.
+        check(try access.route(["action": "researched", "id": id.uuidString, "nonce": nonceText,
+                                "inquiry": otherText, "evidence": evidence], profile: profile)["status"], "denied")
+        let broken = evidence.replacingOccurrences(of: "154400", with: "-4")
+        check(try access.route(["action": "researched", "id": id.uuidString, "nonce": nonceText,
+                                "inquiry": inquiryText, "evidence": broken], profile: profile)["status"], "denied")
+        let done = try access.route(["action": "researched", "id": id.uuidString, "nonce": nonceText,
+                                     "inquiry": inquiryText, "evidence": evidence], profile: profile)
+        check(done["status"], "answered")
+        let record = try JSONDecoder().decode(ResearchRecord.self, from: try Data(contentsOf: bridge.file(id, "result")))
+        check(record.site, Airline.delta.origin)
+        check(record.run, "run-1")
+        check(record.observed_at, 1_800_000_000)
+        precondition(record.kind == .awards && record.program == "delta-skymiles" && record.revision == 3,
+                     "The record must bind the exact inquiry")
+        precondition(record.adults == 2 && record.children == [8] && record.gaps == ["return-not-selected"],
+                     "The record must echo the exact party and gaps")
+        precondition(record.offers.count == 1 && record.offers[0].legs[0].operating == "DL256",
+                     "The record must retain the sanitized observation")
+        // Replay after completion is denied: only enrollment survives the read.
+        check(try access.route(["action": "researched", "id": id.uuidString, "nonce": nonceText,
+                                "inquiry": inquiryText, "evidence": evidence], profile: profile)["status"], "denied")
+        precondition(ResearchInquiry.designator("DL256") && ResearchInquiry.designator("KL618")
+                     && ResearchInquiry.designator("DL2222") && !ResearchInquiry.designator("DL")
+                     && !ResearchInquiry.designator("dl256") && !ResearchInquiry.designator("DLX256"),
+                     "Designator validation must accept only an airline code and flight number")
+    }
+
+    private static func check(_ value: Int, _ expected: Int) {
+        precondition(value == expected, "expected \(expected); received \(value)")
     }
 
     private struct Request: Decodable {
