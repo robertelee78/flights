@@ -210,27 +210,84 @@ function resultsContext(cards, {path = '/flightsearch/search-results', price = '
   return {location: {origin: site, pathname: path}, window: {}, document};
 }
 
-function card(text, designators = ['DL256']) {
-  return {innerText: text, querySelectorAll: () => designators.map(d => ({textContent: d}))};
+function fareCell(brand, {miles, tax} = {}) {
+  if (!brand) {
+    return {
+      innerText: 'Not Offered',
+      querySelector: selector => selector === '.brand-name' ? {innerText: ''}
+        : selector === '.available-fare-cell-body' ? {innerText: 'Not Offered'} : null,
+    };
+  }
+  const body = `From Actual Fare ${miles} miles + $ ${tax} Round Trip Card Members 60,000 + $ ${tax}`;
+  return {
+    innerText: `${brand} ${body}`,
+    querySelector: selector => selector === '.brand-name' ? {innerText: brand}
+      : selector === '.available-fare-cell-body' ? {innerText: body} : null,
+  };
+}
+
+function card(text, designators = ['DL256'], fares = [{brand: 'Delta Main', miles: 77200, tax: 143}]) {
+  const anchors = designators.map(d => ({textContent: ` ${d} `, childNodes: [{nodeType: 3, textContent: ` ${d} `}]}));
+  const cells = fares.map(f => f ? fareCell(f.brand, f) : fareCell(''));
+  return {
+    innerText: text,
+    parentElement: {nextElementSibling: {
+      tagName: 'IDP-FARE-CELL-DESKTOP-ROW-WRAPPER',
+      querySelectorAll: selector => selector === 'idp-fare-cell-desktop' ? cells : [],
+    }},
+    querySelectorAll: selector => selector === '[data-testid="flight-card-header-segment-logos"] a' ? anchors : [],
+  };
 }
 
 test('the results reader extracts only verified nonstop fares and flags connections', () => {
   const context = resultsContext([
-    card('Lowest Fare Nonstop Free Wi-Fi for SkyMiles Members DL256 6h 55m 7:20 pm 8:15 am Thu, Mar 11 BOS Nonstop AMS Delta Main Round Trip From Actual Fare 77,200 miles + $ 144 Details Seats'),
-    card('Nonstop Free Wi-Fi for SkyMiles Members DL479 6h 33m 6:10 am 9:43 am BOS Nonstop AMS Card Members 55,700 + $ 12 Delta Main Round Trip From Actual Fare 65,600 miles + $ 12 Details Seats', ['DL479']),
-    card('Lowest Fare Free Wi-Fi for SkyMiles Members DL2222 , DL132 11h 5m 12:55 pm 6:00 am Thu, Mar 11 BOS 1 Stop DTW AMS 5 left at this price Delta Main Round Trip From Actual Fare 77,200 miles + $ 144 Details Seats', ['DL2222', 'DL132']),
+    card('Lowest Fare Nonstop Free Wi-Fi for SkyMiles Members DL256 6h 55m 7:20 pm 8:15 am Thu, Mar 11 BOS Nonstop AMS Details Seats', ['DL256'], [
+      {brand: 'Delta Main', miles: 77200, tax: 143},
+      {brand: 'Delta Comfort Classic', miles: 122900, tax: 143},
+      {brand: 'Delta Premium Select Classic', miles: 222100, tax: 143},
+      {brand: 'Delta One® Classic', miles: 682500, tax: 143},
+    ]),
+    // Partner-operated nonstop: sold cabins are read and blank cells are skipped.
+    card('Nonstop KL618 1 6h 50m 8:55 pm 9:45 am Thu, Mar 11 BOS Nonstop AMS 1 Operated by KLM Royal Dutch Airlines. Details Seats', ['KL618'], [
+      {brand: 'Economy', miles: 106200, tax: 143}, null, {brand: 'Premium Comfort', miles: 222100, tax: 143}, null,
+    ]),
+    // No arrival day is printed for a same-day arrival.
+    card('Nonstop Free Wi-Fi for SkyMiles Members DL479 6h 33m 6:10 am 9:43 am BOS Nonstop AMS Details Seats', ['DL479'], [
+      {brand: 'Delta Main', miles: 65600, tax: 12},
+    ]),
+    // A connection carries one anchor per segment and is retained as a gap.
+    card('Lowest Fare Free Wi-Fi for SkyMiles Members DL2222 , DL132 11h 5m 12:55 pm 6:00 am Thu, Mar 11 BOS DTW 1h 3m AMS Details Seats', ['DL2222', 'DL132']),
   ]);
   context.window = context.window; context.window.top = context.window;
   const result = controlScript.runInNewContext(context);
   assert.equal(result.status, 'observed');
   assert.deepEqual(JSON.parse(JSON.stringify(result.context)), {origin: 'BOS', destination: 'AMS', date: '2027-03-10'});
   assert.deepEqual(JSON.parse(JSON.stringify(result.rows)), [
-    {operating: 'DL256', miles: 77200, taxesMinor: 14400, brand: 'delta-main',
+    {operating: 'DL256', miles: 77200, taxesMinor: 14300, brand: 'delta-main',
       departure: '19:20', arrival: '08:15', arrivalDate: '2027-03-11'},
-    // No arrival day is printed for a same-day arrival.
+    {operating: 'DL256', miles: 122900, taxesMinor: 14300, brand: 'delta-comfort',
+      departure: '19:20', arrival: '08:15', arrivalDate: '2027-03-11'},
+    {operating: 'DL256', miles: 222100, taxesMinor: 14300, brand: 'delta-premium-select',
+      departure: '19:20', arrival: '08:15', arrivalDate: '2027-03-11'},
+    {operating: 'DL256', miles: 682500, taxesMinor: 14300, brand: 'delta-one',
+      departure: '19:20', arrival: '08:15', arrivalDate: '2027-03-11'},
+    {operating: 'KL618', miles: 106200, taxesMinor: 14300, brand: 'economy',
+      departure: '20:55', arrival: '09:45', arrivalDate: '2027-03-11'},
+    {operating: 'KL618', miles: 222100, taxesMinor: 14300, brand: 'premium-comfort',
+      departure: '20:55', arrival: '09:45', arrivalDate: '2027-03-11'},
     {operating: 'DL479', miles: 65600, taxesMinor: 1200, brand: 'delta-main',
       departure: '06:10', arrival: '09:43', arrivalDate: '2027-03-10'}]);
   assert.deepEqual(JSON.parse(JSON.stringify(result.gaps)), ['connections-not-read']);
+
+  const unknown = resultsContext([
+    card('Nonstop DL256 6h 55m 7:20 pm 8:15 am Thu, Mar 11 BOS Nonstop AMS Details Seats', ['DL256'], [
+      {brand: 'Delta Mystery', miles: 77200, tax: 143}]),
+  ]);
+  unknown.window = {}; unknown.window.top = unknown.window;
+  const unknownResult = controlScript.runInNewContext(unknown);
+  assert.equal(unknownResult.status, 'observed');
+  assert.deepEqual(JSON.parse(JSON.stringify(unknownResult.rows)), []);
+  assert.deepEqual(JSON.parse(JSON.stringify(unknownResult.gaps)), ['unrecognized-offers']);
 
   const empty = resultsContext([]);
   empty.window = {top: empty.window}; empty.window.top = empty.window;

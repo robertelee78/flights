@@ -22,6 +22,7 @@ function researchControls(tabs, transport, accounts) {
   const NORMALIZED = {
     'delta main': 'economy', 'delta comfort': 'premium', 'delta comfort+': 'premium',
     'delta premium select': 'premium', 'delta one': 'business', 'delta first': 'first',
+    'premium comfort': 'premium', 'premium economy': 'premium',
     economy: 'economy', premium: 'premium', business: 'business', first: 'first',
   };
   const CABINS = ['economy', 'premium', 'business', 'first'];
