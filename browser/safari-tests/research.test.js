@@ -169,7 +169,7 @@ function searchContext({search, checked = true, text = 'BOS Origin AMS Destinati
   const button = {disabled, click: () => clicked.push(true)};
   const document = {
     body: {innerText: text},
-    querySelector: selector => selector === '#shopMiles' ? {checked} : selector === '#findFilghtsCta' ? button : null,
+    querySelector: selector => selector === '#shopWithMiles' ? {checked} : selector === '#findFilghtsCta' ? button : null,
   };
   return {clicked, context: {location: {origin: site, pathname: '/flightsearch/book-a-flight', search}, document, URLSearchParams}};
 }

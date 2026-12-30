@@ -22,7 +22,7 @@
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(params.get('departureDate') || '')) return { status: 'unavailable' };
     if (trip === 'ROUND_TRIP' && !/^\d{4}-\d{2}-\d{2}$/.test(params.get('returnDate') || '')) return { status: 'unavailable' };
-    const toggle = document.querySelector('#shopMiles');
+    const toggle = document.querySelector('#shopWithMiles');
     const text = (document.body.innerText || '').replace(/\s+/g, ' ');
     if (!toggle || toggle.checked !== true || !text.includes(origin + ' Origin') ||
         !text.includes(destination + ' Destination') || (trip === 'ONE_WAY' && !text.includes('One Way')) ||
