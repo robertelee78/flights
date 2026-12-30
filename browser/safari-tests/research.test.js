@@ -37,6 +37,7 @@ function fixture(overrides = {}) {
       assert.equal(tabId, 21); state.scripts.push(options.file);
       if (options.file === 'research-search.js') {
         const next = Array.isArray(state.search) ? state.search.shift() : state.search;
+        if (next?.hang) return new Promise(() => {});
         if (next?.status === 'submitted') state.tab.url = `${site}/flightsearch/search-results?cacheKeySuffix=0000-1111`;
         return [next];
       }
@@ -118,6 +119,13 @@ test('a still-mounting search page is rechecked until the verified prefill is re
   await stuck.control.start(id, site, nonce, JSON.stringify(inquiry));
   assert.equal(stuck.messages.at(-1).action, 'unavailable-control');
   assert.equal(stuck.messages.some(m => m.action === 'researched'), false);
+});
+
+test('a stalled script injection is retried rather than blocking the grant', async () => {
+  const s = fixture({search: [{hang: true}, {status: 'submitted'}]});
+  await s.control.start(id, site, nonce, JSON.stringify(inquiry));
+  assert.equal(s.messages.at(-1).action, 'researched');
+  assert.equal(s.scripts.filter(file => file === 'research-search.js').length, 2);
 });
 
 test('scope drift, a refused prefill submit or an unreadable page never reports evidence', async () => {

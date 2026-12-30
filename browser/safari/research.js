@@ -27,6 +27,14 @@ function researchControls(tabs, transport, accounts) {
   const CABINS = ['economy', 'premium', 'business', 'first'];
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  // Safari's executeScript can stay pending across an SPA transition; a stalled
+  // injection is treated as not ready so the bounded retry or refusal can finish.
+  const limited = (work, ms) => new Promise(resolve => {
+    let done = false, timer;
+    const finish = value => { if (!done) { done = true; clearTimeout(timer); resolve(value); } };
+    timer = setTimeout(() => finish(null), ms);
+    Promise.resolve().then(work).then(finish, () => finish(null));
+  });
   const token = (value, max, letters = 'abcdefghijklmnopqrstuvwxyz0123456789-') =>
     typeof value === 'string' && value.length > 0 && value.length <= max &&
     [...value].every(c => letters.includes(c));
@@ -125,8 +133,7 @@ function researchControls(tabs, transport, accounts) {
       try { url = new URL(current.url); } catch { url = null; }
       if (!url || url.origin !== site) return send('off-origin');
       if (url.pathname === contract.results) { submitted = true; break; }
-      let result = null;
-      try { result = await tabs.executeScript(tab.id, { file: 'research-search.js', runAt: 'document_idle' }); } catch { result = null; }
+      const result = await limited(() => tabs.executeScript(tab.id, { file: 'research-search.js', runAt: 'document_idle' }), 5000);
       const outcome = Array.isArray(result) && result.length === 1 ? result[0]?.status : null;
       if (outcome === 'submitted') { submitted = true; break; }
       if (outcome && outcome !== 'pending') return send(outcome === 'off-origin' ? 'off-origin' : 'unavailable-control');
@@ -135,8 +142,9 @@ function researchControls(tabs, transport, accounts) {
     if (!submitted) return send('unavailable-control');
 
     // 3. Wait for the specified results page and read one bounded capture.
+    const resultsEnd = performance.now() + 45000;
     let settled = null;
-    while (performance.now() < end) {
+    while (performance.now() < resultsEnd) {
       const current = await tabs.get(tab.id);
       if (!current || current.id !== tab.id || !current.active || current.incognito) return send('off-origin');
       let url;
@@ -144,8 +152,7 @@ function researchControls(tabs, transport, accounts) {
       if (!url || url.origin !== site) return send('off-origin');
       if (current.status === 'complete' && url.pathname === contract.results) {
         if (settled === null) settled = performance.now();
-        let read = null;
-        try { read = await tabs.executeScript(tab.id, { file: 'research-control.js', runAt: 'document_idle' }); } catch { read = null; }
+        const read = await limited(() => tabs.executeScript(tab.id, { file: 'research-control.js', runAt: 'document_idle' }), 5000);
         const capture = Array.isArray(read) && read.length === 1 ? read[0] : null;
         if (capture?.status === 'observed') {
           const evidence = normalize(inquiry, capture);
@@ -153,7 +160,7 @@ function researchControls(tabs, transport, accounts) {
           return send('researched', { inquiry: inquiryText, evidence: JSON.stringify(evidence) });
         }
         if (capture?.status && capture.status !== 'pending') return send(capture.status);
-        if (capture?.status === 'pending' && performance.now() - settled > 30000) return send('unavailable-control');
+        if (performance.now() - settled > 30000) return send('unavailable-control');
       }
       await sleep(400);
     }
