@@ -115,10 +115,24 @@ function researchControls(tabs, transport, accounts) {
       await sleep(250);
     }
     if (!complete) return send('unavailable-control');
-    const submitted = await tabs.executeScript(tab.id, { file: 'research-search.js', runAt: 'document_idle' });
-    if (!Array.isArray(submitted) || submitted.length !== 1 || submitted[0]?.status !== 'submitted') {
-      return send('unavailable-control');
+    // The search app can finish loading before its controls are rendered; a
+    // bounded retry waits for the verified pre-fill without typing or fixing it.
+    let submitted = false;
+    while (performance.now() < end) {
+      const current = await tabs.get(tab.id);
+      if (!current || current.id !== tab.id || !current.active || current.incognito) return send('off-origin');
+      let url;
+      try { url = new URL(current.url); } catch { url = null; }
+      if (!url || url.origin !== site) return send('off-origin');
+      if (url.pathname === contract.results) { submitted = true; break; }
+      let result = null;
+      try { result = await tabs.executeScript(tab.id, { file: 'research-search.js', runAt: 'document_idle' }); } catch { result = null; }
+      const outcome = Array.isArray(result) && result.length === 1 ? result[0]?.status : null;
+      if (outcome === 'submitted') { submitted = true; break; }
+      if (outcome && outcome !== 'pending') return send(outcome === 'off-origin' ? 'off-origin' : 'unavailable-control');
+      await sleep(400);
     }
+    if (!submitted) return send('unavailable-control');
 
     // 3. Wait for the specified results page and read one bounded capture.
     let settled = null;
@@ -130,7 +144,8 @@ function researchControls(tabs, transport, accounts) {
       if (!url || url.origin !== site) return send('off-origin');
       if (current.status === 'complete' && url.pathname === contract.results) {
         if (settled === null) settled = performance.now();
-        const read = await tabs.executeScript(tab.id, { file: 'research-control.js', runAt: 'document_idle' });
+        let read = null;
+        try { read = await tabs.executeScript(tab.id, { file: 'research-control.js', runAt: 'document_idle' }); } catch { read = null; }
         const capture = Array.isArray(read) && read.length === 1 ? read[0] : null;
         if (capture?.status === 'observed') {
           const evidence = normalize(inquiry, capture);

@@ -36,8 +36,9 @@ function fixture(overrides = {}) {
     executeScript: async (tabId, options) => {
       assert.equal(tabId, 21); state.scripts.push(options.file);
       if (options.file === 'research-search.js') {
-        state.tab.url = `${site}/flightsearch/search-results?cacheKeySuffix=0000-1111`;
-        return [state.search];
+        const next = Array.isArray(state.search) ? state.search.shift() : state.search;
+        if (next?.status === 'submitted') state.tab.url = `${site}/flightsearch/search-results?cacheKeySuffix=0000-1111`;
+        return [next];
       }
       return [state.read];
     },
@@ -108,6 +109,17 @@ test('a signed-out overview or a mismatched account stops the read without furth
   assert.deepEqual(wrong.scripts, []);
 });
 
+test('a still-mounting search page is rechecked until the verified prefill is ready', async () => {
+  const s = fixture({search: [{status: 'pending'}, {status: 'pending'}, {status: 'submitted'}]});
+  await s.control.start(id, site, nonce, JSON.stringify(inquiry));
+  assert.deepEqual(s.scripts.slice(0, 3), ['research-search.js', 'research-search.js', 'research-search.js']);
+  assert.equal(s.messages.at(-1).action, 'researched');
+  const stuck = fixture({search: [{status: 'unavailable'}]});
+  await stuck.control.start(id, site, nonce, JSON.stringify(inquiry));
+  assert.equal(stuck.messages.at(-1).action, 'unavailable-control');
+  assert.equal(stuck.messages.some(m => m.action === 'researched'), false);
+});
+
 test('scope drift, a refused prefill submit or an unreadable page never reports evidence', async () => {
   const drift = fixture({read: {...capture, context: {...capture.context, date: '2027-03-11'}}});
   await drift.control.start(id, site, nonce, JSON.stringify(inquiry));
@@ -160,9 +172,15 @@ test('the search page script submits only an exact, verified prefill', () => {
   const ok = searchContext({search: url});
   assert.equal(searchScript.runInNewContext(ok.context).status, 'submitted');
   assert.equal(ok.clicked.length, 1);
+  // A mounting search app is retried, never repaired.
   for (const variant of [searchContext({search: url, checked: false}), searchContext({search: url, disabled: true}),
-      searchContext({search: url, text: 'BOS Origin JFK Destination'}), searchContext({search: url + '&x=1'}),
-      searchContext({search: '?tripType=ROUND_TRIP&originCity=BOS&destinationCity=ABS&departureDate=2027-03-10&returnDate=2027-03-17&paxCount=2&awardTravel=true'}),
+      searchContext({search: url, text: 'BOS Origin JFK Destination'}),
+      searchContext({search: '?tripType=ROUND_TRIP&originCity=BOS&destinationCity=ABS&departureDate=2027-03-10&returnDate=2027-03-17&paxCount=2&awardTravel=true'})]) {
+    assert.equal(searchScript.runInNewContext(variant.context).status, 'pending');
+    assert.equal(variant.clicked.length, 0);
+  }
+  // A URL that does not describe the bounded search is refused outright.
+  for (const variant of [searchContext({search: url + '&x=1'}),
       searchContext({search: url.replace('awardTravel=true', 'awardTravel=false')})]) {
     assert.equal(searchScript.runInNewContext(variant.context).status, 'unavailable');
     assert.equal(variant.clicked.length, 0);

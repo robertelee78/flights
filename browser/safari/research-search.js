@@ -7,7 +7,8 @@
 (function submitResearchSearch() {
   try {
     if (location.origin !== 'https://www.delta.com') return { status: 'off-origin' };
-    if (location.pathname !== '/flightsearch/book-a-flight') return { status: 'unavailable' };
+    // The search app may still be mounting after the document report completes.
+    if (location.pathname !== '/flightsearch/book-a-flight') return { status: 'pending' };
     const params = new URLSearchParams(location.search);
     const required = ['tripType', 'originCity', 'destinationCity', 'departureDate', 'returnDate', 'paxCount', 'awardTravel'];
     if (required.some(key => !params.has(key)) || [...params.keys()].length !== required.length) {
@@ -22,13 +23,12 @@
     if (!/^\d{4}-\d{2}-\d{2}$/.test(params.get('departureDate') || '')) return { status: 'unavailable' };
     if (trip === 'ROUND_TRIP' && !/^\d{4}-\d{2}-\d{2}$/.test(params.get('returnDate') || '')) return { status: 'unavailable' };
     const toggle = document.querySelector('#shopMiles');
-    if (!toggle || toggle.checked !== true) return { status: 'unavailable' };
     const text = (document.body.innerText || '').replace(/\s+/g, ' ');
-    if (!text.includes(origin + ' Origin') || !text.includes(destination + ' Destination')) return { status: 'unavailable' };
-    if (trip === 'ONE_WAY' && !text.includes('One Way')) return { status: 'unavailable' };
-    if (trip === 'ROUND_TRIP' && !text.includes('Round Trip')) return { status: 'unavailable' };
+    if (!toggle || toggle.checked !== true || !text.includes(origin + ' Origin') ||
+        !text.includes(destination + ' Destination') || (trip === 'ONE_WAY' && !text.includes('One Way')) ||
+        (trip === 'ROUND_TRIP' && !text.includes('Round Trip'))) return { status: 'pending' };
     const button = document.querySelector('#findFilghtsCta');
-    if (!button || button.disabled || typeof button.click !== 'function') return { status: 'unavailable' };
+    if (!button || button.disabled || typeof button.click !== 'function') return { status: 'pending' };
     button.click();
     return { status: 'submitted' };
   } catch {
