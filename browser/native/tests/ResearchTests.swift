@@ -137,6 +137,19 @@ struct ResearchTests {
         check(try String(contentsOf: bridge.file(wrong, "result"), encoding: .utf8), "mismatch")
         check(try access.route(claim(wrong, nonceText), profile: profile)["status"], "denied")
 
+        let inquiryText = String(decoding: try JSONEncoder().encode(inquiry), as: UTF8.self)
+        let otherText = String(decoding: try JSONEncoder().encode(awards("virgin-flying-club")), as: UTF8.self)
+        let evidence = #"{"offers":[{"id":"offer-1","points":154400,"displayed_points":154400,"currency":"USD","taxes_minor":28800,"legs":[{"date":"2026-03-10","operating":"DL256","marketed":"","cabin":"business","brand":"delta-one","departure":"19:20","arrival":"08:15","arrival_date":"2026-03-11","stops":0}],"gaps":[]}],"gaps":["return-not-selected"]}"#
+
+        // A result reply before the account match is refused and exhausts the grant.
+        let unmatched = UUID()
+        check(try access.beginResearch(unmatched, airline: .delta, inquiry: inquiry), "pending")
+        try bridge.begin(unmatched, siteRequest: true)
+        check(try access.route(claim(unmatched, nonceText), profile: profile)["status"], "research")
+        check(try access.route(["action": "researched", "id": unmatched.uuidString, "nonce": nonceText,
+                                "inquiry": inquiryText, "evidence": evidence], profile: profile)["status"], "denied")
+        check(try access.route(claim(unmatched, nonceText), profile: profile)["status"], "denied")
+
         // A matching account keeps the single claimed grant open for one read.
         let id = UUID()
         check(try access.beginResearch(id, airline: .delta, inquiry: inquiry), "pending")
@@ -146,19 +159,37 @@ struct ResearchTests {
                                         "nonce": nonceText, "fingerprint": fingerprint("delta-account")], profile: profile)
         check(matched["status"], "matched")
         check(try access.route(claim(id, nonceText), profile: profile)["status"], "denied")
-        let inquiryText = String(decoding: try JSONEncoder().encode(inquiry), as: UTF8.self)
-        let otherText = String(decoding: try JSONEncoder().encode(awards("virgin-flying-club")), as: UTF8.self)
-        let evidence = #"{"offers":[{"id":"offer-1","points":154400,"displayed_points":154400,"currency":"USD","taxes_minor":28800,"legs":[{"date":"2026-03-10","operating":"DL256","marketed":"","cabin":"business","brand":"delta-one","departure":"19:20","arrival":"08:15","arrival_date":"2026-03-11","stops":0}],"gaps":[]}],"gaps":["return-not-selected"]}"#
-        // Scope substitution and malformed evidence are refused before any result exists.
+
+        // Scope substitution is refused and expires the single grant.
         check(try access.route(["action": "researched", "id": id.uuidString, "nonce": nonceText,
                                 "inquiry": otherText, "evidence": evidence], profile: profile)["status"], "denied")
-        let broken = evidence.replacingOccurrences(of: "154400", with: "-4")
+        check(try access.route(claim(id, nonceText), profile: profile)["status"], "denied")
         check(try access.route(["action": "researched", "id": id.uuidString, "nonce": nonceText,
+                                "inquiry": inquiryText, "evidence": evidence], profile: profile)["status"], "denied")
+
+        // Malformed evidence is refused and also ends its grant.
+        let broken = evidence.replacingOccurrences(of: "154400", with: "-4")
+        let bad = UUID()
+        check(try access.beginResearch(bad, airline: .delta, inquiry: inquiry), "pending")
+        try bridge.begin(bad, siteRequest: true)
+        check(try access.route(claim(bad, nonceText), profile: profile)["status"], "research")
+        check(try access.route(["action": "research-account", "id": bad.uuidString, "nonce": nonceText,
+                                "fingerprint": fingerprint("delta-account")], profile: profile)["status"], "matched")
+        check(try access.route(["action": "researched", "id": bad.uuidString, "nonce": nonceText,
                                 "inquiry": inquiryText, "evidence": broken], profile: profile)["status"], "denied")
-        let done = try access.route(["action": "researched", "id": id.uuidString, "nonce": nonceText,
+        check(try access.route(claim(bad, nonceText), profile: profile)["status"], "denied")
+
+        // One valid read: the record is written and the grant is consumed.
+        let good = UUID()
+        check(try access.beginResearch(good, airline: .delta, inquiry: inquiry), "pending")
+        try bridge.begin(good, siteRequest: true)
+        check(try access.route(claim(good, nonceText), profile: profile)["status"], "research")
+        check(try access.route(["action": "research-account", "id": good.uuidString, "nonce": nonceText,
+                                "fingerprint": fingerprint("delta-account")], profile: profile)["status"], "matched")
+        let done = try access.route(["action": "researched", "id": good.uuidString, "nonce": nonceText,
                                      "inquiry": inquiryText, "evidence": evidence], profile: profile)
         check(done["status"], "answered")
-        let record = try JSONDecoder().decode(ResearchRecord.self, from: try Data(contentsOf: bridge.file(id, "result")))
+        let record = try JSONDecoder().decode(ResearchRecord.self, from: try Data(contentsOf: bridge.file(good, "result")))
         check(record.site, Airline.delta.origin)
         check(record.run, "run-1")
         check(record.observed_at, 1_800_000_000)
@@ -169,8 +200,35 @@ struct ResearchTests {
         precondition(record.offers.count == 1 && record.offers[0].legs[0].operating == "DL256",
                      "The record must retain the sanitized observation")
         // Replay after completion is denied: only enrollment survives the read.
-        check(try access.route(["action": "researched", "id": id.uuidString, "nonce": nonceText,
+        check(try access.route(["action": "researched", "id": good.uuidString, "nonce": nonceText,
                                 "inquiry": inquiryText, "evidence": evidence], profile: profile)["status"], "denied")
+
+        // Cancellation drops an open grant; a new grant can then start.
+        let cancelled = UUID()
+        check(try access.beginResearch(cancelled, airline: .delta, inquiry: inquiry), "pending")
+        try bridge.begin(cancelled, siteRequest: true)
+        check(try access.route(claim(cancelled, nonceText), profile: profile)["status"], "research")
+        try access.cancel(cancelled, airline: .delta)
+        check(try access.route(claim(cancelled, nonceText), profile: profile)["status"], "denied")
+
+        // Interruption (a failed read) finishes the claimed grant with its status.
+        let interrupted = UUID()
+        check(try access.beginResearch(interrupted, airline: .delta, inquiry: inquiry), "pending")
+        try bridge.begin(interrupted, siteRequest: true)
+        check(try access.route(claim(interrupted, nonceText), profile: profile)["status"], "research")
+        let failed = try access.route(["action": "failed", "id": interrupted.uuidString, "nonce": nonceText], profile: profile)
+        check(failed["status"], "answered")
+        check(try String(contentsOf: bridge.file(interrupted, "result"), encoding: .utf8), "failed")
+
+        // An unsupported scope is a delivered refusal that also ends its grant.
+        let unsupported = UUID()
+        check(try access.beginResearch(unsupported, airline: .delta, inquiry: inquiry), "pending")
+        try bridge.begin(unsupported, siteRequest: true)
+        check(try access.route(claim(unsupported, nonceText), profile: profile)["status"], "research")
+        let refused = try access.route(["action": "unsupported", "id": unsupported.uuidString, "nonce": nonceText], profile: profile)
+        check(refused["status"], "answered")
+        check(try String(contentsOf: bridge.file(unsupported, "result"), encoding: .utf8), "unsupported")
+        check(try access.route(claim(unsupported, nonceText), profile: profile)["status"], "denied")
         precondition(ResearchInquiry.designator("DL256") && ResearchInquiry.designator("KL618")
                      && ResearchInquiry.designator("DL2222") && !ResearchInquiry.designator("DL")
                      && !ResearchInquiry.designator("dl256") && !ResearchInquiry.designator("DLX256"),

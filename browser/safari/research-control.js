@@ -9,6 +9,7 @@
  *     [data-testid="flight-context-info-airport-codes"] "BOS AMS"
  *     [data-testid="flight-context-info-date"] "Wed, Mar 10, 2027"
  *     [data-testid="flight-context-info-price-disclaimer"] "Fares are … per passenger …"
+ *     .nav-slim__passenger "2 Passengers" (the rendered whole-party count)
  *     [data-testid="flight-card"] inside IDP-MACH-CORE-FLIGHT-CARD with header
  *       logos a "DL256", "Nonstop", times "7:20 pm" "8:15 am", arrival
  *       "Thu, Mar 11", route "BOS Nonstop AMS". Its next sibling,
@@ -34,15 +35,17 @@
     const dateMatch = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), ([A-Z][a-z]{2}) (\d{1,2}), (\d{4})$/
       .exec(textOf('[data-testid="flight-context-info-date"]'));
     const disclaimer = textOf('[data-testid="flight-context-info-price-disclaimer"]');
+    const partyMatch = /^([1-9]) Passengers?$/.exec(textOf('.nav-slim__passenger'));
     // Results render after the document reports complete; absent context is not a refusal.
     if (!document.querySelector('[data-testid="flight-context-info"]') ||
         codes.length !== 2 || !codes.every(code => /^[A-Z]{3}$/.test(code)) ||
-        !dateMatch || !Object.hasOwn(MONTHS, dateMatch[1]) ||
+        !dateMatch || !Object.hasOwn(MONTHS, dateMatch[1]) || !partyMatch ||
         !/per passenger/i.test(disclaimer)) return { status: 'pending' };
     const year = Number(dateMatch[3]), contextMonth = MONTHS[dateMatch[1]], contextDay = Number(dateMatch[2]);
     const context = {
       origin: codes[0], destination: codes[1],
       date: `${dateMatch[3]}-${contextMonth}-${String(contextDay).padStart(2, '0')}`,
+      party: Number(partyMatch[1]),
     };
 
     const clock = value => {

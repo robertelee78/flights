@@ -59,7 +59,7 @@ function researchControls(tabs, transport, accounts) {
   function normalize(inquiry, capture) {
     const context = capture.context || {};
     if (context.origin !== inquiry.origin || context.destination !== inquiry.destination ||
-        context.date !== inquiry.outbound) return null;
+        context.date !== inquiry.outbound || context.party !== inquiry.adults) return null;
     const gaps = new Set((capture.gaps || []).filter(gap => token(gap, 40)));
     if (Array.isArray(capture.rows) && capture.rows.length === 0) gaps.add('no-observed-offer');
     const offers = [];

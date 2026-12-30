@@ -189,6 +189,7 @@ private struct SiteRequest: Codable {
     let operation: SiteOperation
     let deadline: Date
     var claimed = false
+    var accountMatched = false
     var research: ResearchInquiry? = nil
 }
 
@@ -370,11 +371,18 @@ struct SiteAccess {
                     let check = try account().check(site: airline.origin,
                         nonce: request.enrollment.nonce, fingerprint: fingerprint, enroll: false)
                     // A matching account keeps the single claimed grant open for its one read.
-                    if check == "matched" { return ["status": "matched"] }
+                    if check == "matched" {
+                        request.accountMatched = true
+                        try JSONEncoder().encode(request).write(to: url, options: .atomic)
+                        return ["status": "matched"]
+                    }
                     result = check
                 case "researched" where request.claimed && request.operation == .research
                         && message.count == 5 && nonce == request.enrollment.nonce:
-                    // Scope substitution is refused: the echoed inquiry must equal the grant.
+                    // Any result reply from this enrollment exhausts the single claimed grant:
+                    // an unmatched account, a substituted scope or malformed evidence ends it.
+                    try remove(url)
+                    guard request.accountMatched else { return denied }
                     guard let inquiryText = message["inquiry"] as? String,
                           let evidenceText = message["evidence"] as? String,
                           inquiryText.utf8.count <= 4096, evidenceText.utf8.count <= 65536,
@@ -399,12 +407,13 @@ struct SiteAccess {
                           nonce == request.enrollment.nonce, let fingerprint = message["fingerprint"] as? String else { return denied }
                     result = try account().check(site: airline.origin,
                         nonce: request.enrollment.nonce, fingerprint: fingerprint, enroll: false)
-                case "opened", "failed", "control-visible", "auth-required", "ambiguous", "off-origin", "unavailable-control":
+                case "opened", "failed", "control-visible", "auth-required", "ambiguous", "off-origin", "unavailable-control", "unsupported":
                     guard request.claimed, message.count == 3, nonce == request.enrollment.nonce else { return denied }
                     if action != "failed" {
                         if request.operation == .open && action != "opened" { return denied }
                         if request.operation != .open && action == "opened" { return denied }
                         if request.operation != .inspect && action == "control-visible" { return denied }
+                        if request.operation != .research && action == "unsupported" { return denied }
                     }
                     result = action
                 default: return denied

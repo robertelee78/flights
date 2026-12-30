@@ -137,7 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 exit(0)
             }
             if let result, ["permission-missing", "unbound", "mismatch", "auth-required", "ambiguous",
-                            "off-origin", "unavailable-control", "denied"].contains(result) {
+                            "off-origin", "unavailable-control", "unsupported", "denied"].contains(result) {
                 print(result)
                 exit(2)
             }

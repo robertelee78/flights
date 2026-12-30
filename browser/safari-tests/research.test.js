@@ -11,7 +11,7 @@ const inquiry = {run: 'run-1', revision: 3, market: 'US', kind: 'awards', progra
   adults: 2, children: []};
 const fingerprint = 'a'.repeat(64);
 const capture = {
-  status: 'observed', context: {origin: 'BOS', destination: 'AMS', date: '2027-03-10'},
+  status: 'observed', context: {origin: 'BOS', destination: 'AMS', date: '2027-03-10', party: 2},
   rows: [{operating: 'DL256', miles: 77200, taxesMinor: 14400, brand: 'delta-main',
     departure: '19:20', arrival: '08:15', arrivalDate: '2027-03-11'}],
   gaps: ['connections-not-read'],
@@ -134,6 +134,12 @@ test('scope drift, a refused prefill submit or an unreadable page never reports 
   assert.equal(drift.messages.at(-1).action, 'failed');
   assert.equal(drift.messages.some(m => m.action === 'researched'), false);
 
+  // A page that renders another party never reports whole-party evidence for this inquiry.
+  const party = fixture({read: {...capture, context: {...capture.context, party: 1}}});
+  await party.control.start(id, site, nonce, JSON.stringify(inquiry));
+  assert.equal(party.messages.at(-1).action, 'failed');
+  assert.equal(party.messages.some(m => m.action === 'researched'), false);
+
   const prefill = fixture({search: {status: 'unavailable'}});
   await prefill.control.start(id, site, nonce, JSON.stringify(inquiry));
   assert.deepEqual(prefill.scripts, ['research-search.js']);
@@ -159,17 +165,20 @@ test('unknown cabins or malformed numbers fail closed instead of normalizing gue
   assert.equal(control.normalize(inquiry, {...capture, rows: [{...capture.rows[0], miles: 1.5}]}), null);
   assert.equal(control.normalize(inquiry, {...capture, rows: [{...capture.rows[0], taxi: 1}]}), null);
   assert.equal(control.normalize(inquiry, {...capture, context: {...capture.context, origin: 'JFK'}}), null);
+  assert.equal(control.normalize(inquiry, {...capture, context: {...capture.context, party: 1}}), null);
+  assert.equal(control.normalize(inquiry, {...capture, context: {...capture.context, party: undefined}}), null);
 });
 
 const searchScript = new vm.Script(readFileSync(require.resolve('../safari/research-search.js'), 'utf8'));
 const controlScript = new vm.Script(readFileSync(require.resolve('../safari/research-control.js'), 'utf8'));
 
-function searchContext({search, checked = true, text = 'BOS Origin AMS Destination Round Trip', disabled = false}) {
+function searchContext({search, checked = true, text = 'BOS Origin AMS Destination Round Trip', disabled = false, party = 2}) {
   const clicked = [];
   const button = {disabled, click: () => clicked.push(true)};
   const document = {
     body: {innerText: text},
     querySelector: selector => selector === '#shopWithMiles' ? {checked} : selector === '#findFilghtsCta' ? button : null,
+    querySelectorAll: selector => selector === 'button' && party ? [{innerText: `Passenger Count ${party}`}] : [],
   };
   return {clicked, context: {location: {origin: site, pathname: '/flightsearch/book-a-flight', search}, document, URLSearchParams}};
 }
@@ -182,20 +191,21 @@ test('the search page script submits only an exact, verified prefill', () => {
   assert.equal(ok.clicked.length, 1);
   // A mounting search app is retried, never repaired.
   for (const variant of [searchContext({search: url, checked: false}), searchContext({search: url, disabled: true}),
-      searchContext({search: url, text: 'BOS Origin JFK Destination'}),
+      searchContext({search: url, text: 'BOS Origin JFK Destination'}), searchContext({search: url, party: null}),
       searchContext({search: '?tripType=ROUND_TRIP&originCity=BOS&destinationCity=ABS&departureDate=2027-03-10&returnDate=2027-03-17&paxCount=2&awardTravel=true'})]) {
     assert.equal(searchScript.runInNewContext(variant.context).status, 'pending');
     assert.equal(variant.clicked.length, 0);
   }
-  // A URL that does not describe the bounded search is refused outright.
+  // A URL or rendered party that does not describe the bounded search is refused outright.
   for (const variant of [searchContext({search: url + '&x=1'}),
-      searchContext({search: url.replace('awardTravel=true', 'awardTravel=false')})]) {
+      searchContext({search: url.replace('awardTravel=true', 'awardTravel=false')}),
+      searchContext({search: url, party: 1}), searchContext({search: url.replace('paxCount=2', 'paxCount=0')})]) {
     assert.equal(searchScript.runInNewContext(variant.context).status, 'unavailable');
     assert.equal(variant.clicked.length, 0);
   }
 });
 
-function resultsContext(cards, {path = '/flightsearch/search-results', price = 'Fares are round-trip per passenger, including taxes and fees.'} = {}) {
+function resultsContext(cards, {path = '/flightsearch/search-results', price = 'Fares are round-trip per passenger, including taxes and fees.', party = 2} = {}) {
   const values = {
     'flight-context-info-airport-codes': {innerText: 'BOS AMS'},
     'flight-context-info-date': {innerText: 'Wed, Mar 10, 2027'},
@@ -204,7 +214,9 @@ function resultsContext(cards, {path = '/flightsearch/search-results', price = '
   };
   const document = {
     visibilityState: 'visible',
-    querySelector: selector => values[/\[data-testid="([^"]+)"\]/.exec(selector)?.[1]] ?? null,
+    querySelector: selector => selector === '.nav-slim__passenger'
+      ? (party ? {innerText: `${party} Passengers`} : null)
+      : values[/\[data-testid="([^"]+)"\]/.exec(selector)?.[1]] ?? null,
     querySelectorAll: selector => selector === '[data-testid="flight-card"]' ? cards : [],
   };
   return {location: {origin: site, pathname: path}, window: {}, document};
@@ -261,7 +273,7 @@ test('the results reader extracts only verified nonstop fares and flags connecti
   context.window = context.window; context.window.top = context.window;
   const result = controlScript.runInNewContext(context);
   assert.equal(result.status, 'observed');
-  assert.deepEqual(JSON.parse(JSON.stringify(result.context)), {origin: 'BOS', destination: 'AMS', date: '2027-03-10'});
+  assert.deepEqual(JSON.parse(JSON.stringify(result.context)), {origin: 'BOS', destination: 'AMS', date: '2027-03-10', party: 2});
   assert.deepEqual(JSON.parse(JSON.stringify(result.rows)), [
     {operating: 'DL256', miles: 77200, taxesMinor: 14300, brand: 'delta-main',
       departure: '19:20', arrival: '08:15', arrivalDate: '2027-03-11'},
@@ -300,4 +312,12 @@ test('the results reader extracts only verified nonstop fares and flags connecti
   const wrongPath = resultsContext([]);
   wrongPath.location.pathname = '/flightsearch/book-a-flight'; wrongPath.window = {}; wrongPath.window.top = wrongPath.window;
   assert.equal(controlScript.runInNewContext(wrongPath).status, 'unavailable');
+
+  // Absent passenger context stays pending; a different party is captured, not guessed.
+  const noParty = resultsContext([]);
+  noParty.window = {}; noParty.window.top = noParty.window;
+  assert.equal(controlScript.runInNewContext(noParty).status, 'pending');
+  const otherParty = resultsContext([card('Nonstop DL256 6h 55m 7:20 pm 8:15 am Thu, Mar 11 BOS Nonstop AMS Details Seats')], {party: 1});
+  otherParty.window = {}; otherParty.window.top = otherParty.window;
+  assert.equal(controlScript.runInNewContext(otherParty).context.party, 1);
 });

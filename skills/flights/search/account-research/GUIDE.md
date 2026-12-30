@@ -26,7 +26,7 @@ Only after dated discovery and only when the traveler asks for an account-only f
 
 ## What the results mean
 
-The command prints one JSON object. `researched` carries `account_only: true`, `evidence` and an opaque private-storage `record` reference (never a file path). `evidence` echoes the exact inquiry and holds `observed_at`, `offers` and `gaps`. Each offer has whole-party `points` and `displayed_points`, a three-letter `currency`, `taxes_minor` and `legs` (`operating`, `cabin`, `brand`, `departure`, `arrival`, `arrival_date`, `stops`). Nothing contains identity, balances, credentials or page text. Account-only evidence stays separate from public results.
+The command prints one JSON object. `researched` carries `account_only: true`, `evidence` and an opaque private-storage `record` reference (never a file path). `evidence` echoes the exact inquiry and holds `observed_at`, `offers` and `gaps`. Each offer has whole-party `points` and `displayed_points`, a three-letter `currency`, `taxes_minor` and `legs` (`operating`, `cabin`, `brand`, `departure`, `arrival`, `arrival_date`, `stops`). Those whole-party values are reported only after the search page and the results page both render the inquiry's passenger count; an absent or different count never produces evidence. Nothing contains identity, balances, credentials or page text. Account-only evidence stays separate from public results.
 
 | Result | Meaning | Required action |
 |---|---|---|
