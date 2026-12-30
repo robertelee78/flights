@@ -92,6 +92,7 @@ function researchControls(tabs, transport, accounts) {
 
   async function start(id, site, nonce, inquiryText) {
     const send = (action, extra = {}) => transport.sendNativeMessage('com.flights.concierge', { action, id, nonce, ...extra });
+    try {
     let inquiry;
     try { inquiry = JSON.parse(inquiryText); } catch { return send('failed'); }
     const contract = sites[site];
@@ -159,12 +160,15 @@ function researchControls(tabs, transport, accounts) {
           if (!evidence) return send('failed');
           return send('researched', { inquiry: inquiryText, evidence: JSON.stringify(evidence) });
         }
-        if (capture?.status && capture.status !== 'pending') return send(capture.status);
+        if (capture?.status && capture.status !== 'pending') {
+          return send(capture.status === 'unavailable' ? 'unavailable-control' : capture.status);
+        }
         if (performance.now() - settled > 30000) return send('unavailable-control');
       }
       await sleep(400);
     }
     return send('unavailable-control');
+    } catch { return send('failed'); }
   }
   return { start, normalize, bounded };
 }

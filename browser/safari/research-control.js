@@ -19,7 +19,8 @@
   try {
     if (location.origin !== 'https://www.delta.com') return { status: 'off-origin' };
     if (location.pathname !== '/flightsearch/search-results') return { status: 'unavailable' };
-    if (window.top !== window || document.visibilityState !== 'visible') return { status: 'unavailable' };
+    // The observed tab may legitimately be behind the terminal the traveler uses.
+    if (window.top !== window) return { status: 'unavailable' };
     const MONTHS = { Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06',
                      Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12' };
     const squash = value => String(value || '').replace(/\s+/g, ' ').trim();
@@ -80,7 +81,8 @@
       if (!departure || !arrival) { unresolved++; continue; }
       const after = text.slice(text.indexOf(times[1]) + times[1].length);
       const arrivalMatch = /(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), ([A-Z][a-z]{2}) (\d{1,2})(?!\d)/.exec(after);
-      const arrivalDate = arrivalMatch ? monthDay(arrivalMatch[1], arrivalMatch[2]) : null;
+      // Delta prints an arrival day only when it differs from departure day.
+      const arrivalDate = arrivalMatch ? monthDay(arrivalMatch[1], arrivalMatch[2]) : context.date;
       if (!arrivalDate) { unresolved++; continue; }
       const fares = [...text.matchAll(/([\d][\d,]*)\s+miles\s*\+\s*\$\s*([\d,]+)/g)];
       const brandMatch = /(Delta Main|Delta Comfort\+|Delta Comfort|Delta Premium Select|Delta One|Delta First|Premium Select|Premium Economy|Premium|Economy|Business|First)\s+(?:Round Trip|One Way)\s+From\b/.exec(text);

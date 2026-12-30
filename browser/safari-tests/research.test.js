@@ -217,14 +217,19 @@ function card(text, designators = ['DL256']) {
 test('the results reader extracts only verified nonstop fares and flags connections', () => {
   const context = resultsContext([
     card('Lowest Fare Nonstop Free Wi-Fi for SkyMiles Members DL256 6h 55m 7:20 pm 8:15 am Thu, Mar 11 BOS Nonstop AMS Delta Main Round Trip From Actual Fare 77,200 miles + $ 144 Details Seats'),
+    card('Nonstop Free Wi-Fi for SkyMiles Members DL479 6h 33m 6:10 am 9:43 am BOS Nonstop AMS Card Members 55,700 + $ 12 Delta Main Round Trip From Actual Fare 65,600 miles + $ 12 Details Seats', ['DL479']),
     card('Lowest Fare Free Wi-Fi for SkyMiles Members DL2222 , DL132 11h 5m 12:55 pm 6:00 am Thu, Mar 11 BOS 1 Stop DTW AMS 5 left at this price Delta Main Round Trip From Actual Fare 77,200 miles + $ 144 Details Seats', ['DL2222', 'DL132']),
   ]);
   context.window = context.window; context.window.top = context.window;
   const result = controlScript.runInNewContext(context);
   assert.equal(result.status, 'observed');
   assert.deepEqual(JSON.parse(JSON.stringify(result.context)), {origin: 'BOS', destination: 'AMS', date: '2027-03-10'});
-  assert.deepEqual(JSON.parse(JSON.stringify(result.rows)), [{operating: 'DL256', miles: 77200, taxesMinor: 14400,
-    brand: 'delta-main', departure: '19:20', arrival: '08:15', arrivalDate: '2027-03-11'}]);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.rows)), [
+    {operating: 'DL256', miles: 77200, taxesMinor: 14400, brand: 'delta-main',
+      departure: '19:20', arrival: '08:15', arrivalDate: '2027-03-11'},
+    // No arrival day is printed for a same-day arrival.
+    {operating: 'DL479', miles: 65600, taxesMinor: 1200, brand: 'delta-main',
+      departure: '06:10', arrival: '09:43', arrivalDate: '2027-03-10'}]);
   assert.deepEqual(JSON.parse(JSON.stringify(result.gaps)), ['connections-not-read']);
 
   const empty = resultsContext([]);
