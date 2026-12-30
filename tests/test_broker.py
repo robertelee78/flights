@@ -13,7 +13,7 @@ def observation(state='research', passenger=None):
         passenger = 'confirmed' if state in {'preparing', 'review'} else 'none'
     return dict(state=state, revision='r1', party=2, total=120000, currency='USD',
                 seat='window' if state in {'preparing', 'review'} else 'none', account='anonymous',
-                passenger=passenger)
+                passenger=passenger, transfer='through', equipment='a320')
 
 
 class BrokerTests(unittest.TestCase):
@@ -106,6 +106,24 @@ class BrokerTests(unittest.TestCase):
                                    **self.scoped())['status'], 'blocked')
         self.assertNotIn('Synthetic Traveler', json.dumps(self.broker.records))
 
+    def test_lost_seat_and_transfer_or_equipment_change_require_reselection(self):
+        self.activate(); self.step('search', 'selected')
+        self.assertEqual(self.step('revalidate', 'revalidated')['state'], 'revalidated')
+        command = self.send('action', action='passenger', **self.scoped())
+        self.send('complete', step=command['step'],
+                  snapshot=observation('revalidated', passenger='confirmed'), **self.scoped())
+        self.assertEqual(self.step('seat', 'preparing')['state'], 'preparing')
+        # A seat lost before the review blocks the step and stops the flow.
+        command = self.send('action', action='review', **self.scoped())
+        lost = observation('review'); lost['seat'] = 'none'
+        self.assertEqual(self.send('complete', step=command['step'], snapshot=lost,
+                                   **self.scoped())['reason'], 'selection_mismatch')
+        self.assertEqual(self.broker.state, 'stopped')
+        # The preparing page needs a fresh selection before any new activation.
+        self.send('abandon')
+        result = self.activate('preparing', snapshot=observation('preparing'))
+        self.assertEqual(result['reason'], 'fresh_selection_required')
+
     def test_wrong_authority_cannot_open_dialog_or_supply_approval(self):
         for extra in ({'approved': True}, {'grant': 'forged'}, {'script': 'purchase()'}):
             self.assertEqual(self.send('activate', **dict(tab=12, url=FIXTURE_URL,
@@ -141,7 +159,8 @@ class BrokerTests(unittest.TestCase):
 
     def test_mismatch_and_failed_postconditions_never_advance(self):
         for field, value in [('total', 125000), ('currency','EUR'), ('revision','r2'),
-                             ('account','unexpected'), ('party',1), ('instruction','buy')]:
+                             ('account','unexpected'), ('party',1), ('instruction','buy'),
+                             ('transfer','self'), ('equipment','b39m')]:
             with self.subTest(field=field):
                 self.send('abandon'); self.activate()
                 command = self.send('action', action='search', **self.scoped())

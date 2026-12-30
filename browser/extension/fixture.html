@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><title>Synthetic Sample Air checkout</title><link rel="stylesheet" href="panel.css"></head>
 <body><h1>Sample Air — synthetic, non-binding fixture</h1>
 <p id="access">Detached — user controls this page</p><p>Adapter reads: <output id="read-count">0</output></p>
-<main id="journey" data-state="research" data-revision="r1" data-party="2" data-total="120000" data-currency="USD" data-seat="none" data-account="anonymous" data-passenger="none">
+<main id="journey" data-state="research" data-revision="r1" data-party="2" data-total="120000" data-currency="USD" data-seat="none" data-account="anonymous" data-passenger="none" data-transfer="through" data-equipment="a320">
 <h2 id="state">research</h2><p>fixture-r1 · revision r1 · 2 synthetic travelers · USD 1200.00 · anonymous</p>
 <p id="seat">Seat: none</p><p id="passenger">Passenger 1: not entered</p><p id="transactions">Commitments: 0</p>
 <p><label for="passenger-name">Passenger 1 name</label> <input id="passenger-name" autocomplete="off" spellcheck="false">
@@ -21,6 +21,8 @@
 <button data-test="revision">Change itinerary</button><button data-test="account">Wrong account</button>
 <button data-test="ambiguous">Disguise hold as search</button><button data-test="challenge">Show challenge</button>
 <button data-test="postcondition">Break next postcondition</button>
+<button data-test="seatlost">Lose seat</button><button data-test="transfer">Change transfer</button>
+<button data-test="equipment">Change aircraft</button>
 </fieldset>
 <script src="fixture.js"></script><script src="adapter.js"></script>
 </body></html>

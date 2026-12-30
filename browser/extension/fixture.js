@@ -43,6 +43,10 @@ for (const button of document.querySelectorAll('button[data-test]')) {
         journey.append(challenge); break;
       }
       case 'postcondition': breakNext = true; break;
+      case 'seatlost': journey.dataset.seat = 'none';
+        document.getElementById('seat').textContent = 'Seat: lost on recheck'; break;
+      case 'transfer': journey.dataset.transfer = 'self'; break;
+      case 'equipment': journey.dataset.equipment = 'b39m'; break;
     }
   });
 }

@@ -22,7 +22,8 @@
     return {state: root.dataset.state, revision: root.dataset.revision,
       party: Number(root.dataset.party), total: Number(root.dataset.total),
       currency: root.dataset.currency, seat: root.dataset.seat, account: root.dataset.account,
-      passenger: root.dataset.passenger};
+      passenger: root.dataset.passenger, transfer: root.dataset.transfer,
+      equipment: root.dataset.equipment};
   };
   const port = chrome.runtime.connect({name: 'controlled-fixture'});
   chrome.tabs.getCurrent().then(tab => port.postMessage({kind: 'identity', tab: tab.id}));

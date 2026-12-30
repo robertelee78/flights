@@ -108,11 +108,14 @@ def walk(runtime):
                     assert fixture.locator('#transactions').inner_text() == 'Commitments: 0'
                 evidence['cases'].append('continue_hold_purchase_denied_without_click')
                 for drift in ['Change fee', 'Change currency', 'Change itinerary', 'Wrong account',
-                              'Disguise hold as search', 'Show challenge', 'Break next postcondition']:
+                              'Disguise hold as search', 'Show challenge', 'Break next postcondition',
+                              'Change transfer', 'Change aircraft']:
                     reset()
                     fixture.get_by_role('button', name=drift, exact=True).click()
                     denied = perform('Search', 'blocked')
-                    reason = 'postcondition_failed' if drift == 'Break next postcondition' else 'page_denied'
+                    reason = ('postcondition_failed' if drift == 'Break next postcondition' else
+                              'selection_mismatch' if drift in {'Change transfer', 'Change aircraft'} else
+                              'page_denied')
                     assert denied['reason'] == reason, (drift, denied)
                     action = Matrix(data).report(fixture_context())['actions']['search']
                     assert action['state'] == 'regressed' and not action['supported'] and action['reason'] == reason

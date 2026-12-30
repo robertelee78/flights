@@ -33,7 +33,8 @@ ACTIONS = {
     'review': ('preparing', 'review'),
 }
 SAFE_STATES = {'research', 'selected', 'revalidated', 'preparing', 'review'}
-SNAPSHOT_FIELDS = {'state', 'revision', 'party', 'total', 'currency', 'seat', 'account', 'passenger'}
+SNAPSHOT_FIELDS = {'state', 'revision', 'party', 'total', 'currency', 'seat', 'account', 'passenger',
+                   'transfer', 'equipment'}
 
 
 class Denied(ValueError):
@@ -56,7 +57,8 @@ def _snapshot(value):
             or type(value['total']) is not int or value['total'] != 120000
             or value['currency'] != 'USD' or value['seat'] not in {'none', 'window'}
             or value['account'] != 'anonymous'
-            or value['passenger'] not in {'none', 'confirmed'}):
+            or value['passenger'] not in {'none', 'confirmed'}
+            or value['transfer'] != 'through' or value['equipment'] != 'a320'):
         raise Denied('selection_mismatch')
     if value['seat'] != ('window' if value['state'] in {'preparing', 'review'} else 'none'):
         raise Denied('selection_mismatch')
