@@ -82,6 +82,13 @@ class PublicSearch(unittest.TestCase):
         self.assertNotIn('Agency', json.dumps(segment))
         with self.assertRaises(Stop):
             timetable.flight(cells, dict(query, date='2028-01-03'))
+        # Live rows print a bare terminal letter, "(E)", instead of the T-prefixed form.
+        lettered = list(cells)
+        lettered[1] = '19:20 (E)'
+        prefixed = list(cells)
+        prefixed[1] = '19:20 (T2)'
+        self.assertEqual(timetable.flight(lettered, query)['departure']['terminal_lead'], 'TE')
+        self.assertEqual(timetable.flight(prefixed, query)['departure']['terminal_lead'], 'T2')
         with self.assertRaises(Stop):
             public.validate(dict(query, origin='BOS/'))
 

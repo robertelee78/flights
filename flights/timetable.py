@@ -10,7 +10,7 @@ SITES = {'flyteam': ('flyteam.jp',)}
 HEADER = ['Flight Number / Airline', 'Departure Time', 'Arrival Time', 'Flight Duration',
           'Operating Days', 'Aircraft Type', 'Airfare / Tickets']
 NUMBER = re.compile(r'[A-Z0-9]{2}\d{1,4}')
-CLOCK = re.compile(r'([01]\d|2[0-3]):([0-5]\d)(?:\(([+-][12])\))?(?: \((T[A-Z0-9]{1,3})\))?')
+CLOCK = re.compile(r'([01]\d|2[0-3]):([0-5]\d)(?:\(([+-][12])\))?(?: \((T?[A-Z0-9]{1,3})\))?')
 
 
 def _clock(value, day):
@@ -18,6 +18,10 @@ def _clock(value, day):
     if not match:
         raise Stop('schedule-clock')
     hour, minute, offset, terminal = match.groups()
+    # The live page prints a bare terminal letter, "(E)", where older rows used
+    # the "T2" form. Both name the same terminal lead.
+    if terminal is not None and not terminal.startswith('T'):
+        terminal = 'T' + terminal
     actual = day + timedelta(days=int(offset or 0))
     return {'local': f'{actual}T{hour}:{minute}', 'terminal_lead': terminal}
 
