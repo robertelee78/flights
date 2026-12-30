@@ -311,7 +311,7 @@ struct SiteAccess {
             guard let enrollment = try read(Enrollment.self, path(airline, "enrollment")) else { return "not-enrolled" }
             let url = path(airline, "request")
             if let active = try read(SiteRequest.self, url), active.deadline > now() { return "busy" }
-            guard try account().isBound(site: airline.origin, nonce: enrollment.nonce) else { return "unbound" }
+            guard try account().hasBinding(site: airline.origin, nonce: enrollment.nonce) else { return "unbound" }
             let request = SiteRequest(id: id, build: bridge.build, airline: airline, enrollment: enrollment,
                                       operation: .research, deadline: now().addingTimeInterval(120), research: inquiry)
             try JSONEncoder().encode(request).write(to: url, options: .atomic)

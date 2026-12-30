@@ -61,6 +61,15 @@ struct AccountMatch {
         return directory.appendingPathComponent("account-v1-\(name).binding")
     }
 
+    // Only an enrolled site with this lineage may start a grant. The app process
+    // has no enclave key by design, so the extension's claim authenticates it.
+    func hasBinding(site: String, nonce: UUID) throws -> Bool {
+        guard let url = file(site), case let .binding(binding) = try load(url),
+              binding.purpose == Self.purpose, binding.site == site, binding.nonce == nonce,
+              binding.verifier.count == 32, binding.seal.count == 32 else { return false }
+        return true
+    }
+
     // No account observation is authorized merely by possession of a nonce.
     // This pre-read guard authenticates the stored enrollment, not the page account.
     func isBound(site: String, nonce: UUID) throws -> Bool {
