@@ -238,7 +238,7 @@ test('the results reader extracts only verified nonstop fares and flags connecti
 
   const noPartyScope = resultsContext([], {price: 'Fares are round-trip including taxes and fees.'});
   noPartyScope.window = {}; noPartyScope.window.top = noPartyScope.window;
-  assert.equal(controlScript.runInNewContext(noPartyScope).status, 'unavailable');
+  assert.equal(controlScript.runInNewContext(noPartyScope).status, 'pending');
 
   const wrongPath = resultsContext([]);
   wrongPath.location.pathname = '/flightsearch/book-a-flight'; wrongPath.window = {}; wrongPath.window.top = wrongPath.window;

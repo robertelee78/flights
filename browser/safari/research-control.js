@@ -29,11 +29,12 @@
     const dateMatch = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), ([A-Z][a-z]{2}) (\d{1,2}), (\d{4})$/
       .exec(textOf('[data-testid="flight-context-info-date"]'));
     const disclaimer = textOf('[data-testid="flight-context-info-price-disclaimer"]');
+    // Results render after the document reports complete; absent context is not a refusal.
     if (!document.querySelector('[data-testid="flight-context-info"]') ||
         codes.length !== 2 || !codes.every(code => /^[A-Z]{3}$/.test(code)) ||
-        !dateMatch || !Object.hasOwn(MONTHS, dateMatch[1])) return { status: 'unavailable' };
+        !dateMatch || !Object.hasOwn(MONTHS, dateMatch[1]) ||
+        !/per passenger/i.test(disclaimer)) return { status: 'pending' };
     const year = Number(dateMatch[3]), contextMonth = MONTHS[dateMatch[1]], contextDay = Number(dateMatch[2]);
-    if (!/per passenger/i.test(disclaimer)) return { status: 'unavailable' };
     const context = {
       origin: codes[0], destination: codes[1],
       date: `${dateMatch[3]}-${contextMonth}-${String(contextDay).padStart(2, '0')}`,
